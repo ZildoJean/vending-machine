@@ -33,11 +33,11 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "cross-env": "^10.1.0",
     "drizzle-kit": "^0.31.11",
     "tsup": "^9.0.0",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   }
 }
