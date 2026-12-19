@@ -27,7 +27,7 @@
     "@node-rs/argon2": "^2.2.2",
     "@vending/shared": "workspace:*",
     "drizzle-orm": "^0.45.4",
-    "fastify": "^5.12.8",
+    "fastify": "^5.12.10",
     "pg": "^8.23.1",
     "pino": "^10.4.0",
     "zod": "^4.6.7"
