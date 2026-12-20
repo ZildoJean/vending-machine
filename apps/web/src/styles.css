@@ -4,6 +4,10 @@
   outline: 3px solid #1d4ed8;
   outline-offset: 2px;
 }
+::selection {
+  background-color: #bfdbfe;
+  color: #0f172a;
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;

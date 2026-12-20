@@ -28,7 +28,11 @@ export function SessionCountdown({ remainingMs, syncedAt, onExpire }: Props) {
     <div>
       <p className={`text-sm font-semibold ${warn ? 'text-red-800' : 'text-slate-700'}`}>
         Session :{' '}
-        <span role="timer" aria-label={`Temps restant ${formatMmSs(left)}`}>
+        <span
+          role="timer"
+          aria-label={`Temps restant ${formatMmSs(left)}`}
+          className={`ml-1 rounded-md px-1.5 py-0.5 font-mono tabular-nums ${warn ? 'bg-red-100' : 'bg-slate-100'}`}
+        >
           {formatMmSs(left)}
         </span>
       </p>

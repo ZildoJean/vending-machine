@@ -42,6 +42,7 @@ export const MESSAGES: Record<ApiErrorCode, string> = {
   NOT_MULTIPLE_OF_STEP: 'Montant invalide.',
   BILL_NOT_ACCEPTED: "Ce billet n'est pas accepté.",
   WALLET_CAP_EXCEEDED: 'Billet refusé : le plafond du wallet serait dépassé.',
+  CASH_CAP_EXCEEDED: 'Billet refusé : le plafond de la machine serait dépassé.',
   MAINTENANCE_REQUIRED: "Entrez d'abord en maintenance (elle expire après 15 minutes d'inactivité).",
   MAINTENANCE_OWNED_BY_OTHER: 'La maintenance est tenue par un autre administrateur.',
   INVALID_PRICE: 'Prix invalide : multiple de 100 Ar, positif, et pas plus que le plafond du wallet.',
@@ -50,6 +51,9 @@ export const MESSAGES: Record<ApiErrorCode, string> = {
   LOGIN_TAKEN: 'Ce login existe déjà.',
   PRODUCT_NAME_TAKEN: 'Ce nom de produit existe déjà.',
 };
+
+export const GUEST_CANCEL_NOTICE = "Achat invité annulé. L'argent inséré n'est pas rendu.";
+export const GUEST_EXPIRED_NOTICE = "Votre session invité a expiré. L'argent inséré n'est pas rendu.";
 
 /** Affiché quand la session se ferme APRÈS une validation dont la réponse a été perdue. */
 export const UNCERTAIN_ORDER_NOTICE =

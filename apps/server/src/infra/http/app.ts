@@ -26,19 +26,22 @@ import type { CheckoutService } from '../../application/checkout-service';
 import type { ClientQueries } from '../../application/client-queries';
 import type { DepositService } from '../../application/deposit-service';
 import { OrderNotDispensableError } from '../../application/errors';
+import type { GuestPrincipal, GuestService } from '../../application/guest-service';
 import type { MachineService } from '../../application/machine-service';
 import type { Role } from '../../application/ports';
 import type { RawCartLine } from '../../domain/cart';
 import { LockTimeoutError } from '../db/errors';
-import { adminFailure, checkoutError, depositFailure, machineError, send } from './http-errors';
+import { adminFailure, checkoutError, depositFailure, guestDepositFailure, machineError, send } from './http-errors';
 
 export const SESSION_COOKIE = 'vm_session';
+export const GUEST_COOKIE = 'vm_guest';
 
 export interface AppDeps {
   readonly auth: AuthService;
   readonly machine: MachineService;
   readonly checkout: CheckoutService;
   readonly deposit: DepositService;
+  readonly guest: GuestService;
   readonly admin: AdminService;
   readonly queries: ClientQueries;
   readonly money: MoneyConfig;
@@ -58,6 +61,7 @@ export interface AppOptions {
 declare module 'fastify' {
   interface FastifyRequest {
     principal: Principal | null;
+    guest: GuestPrincipal | null;
   }
 }
 
@@ -88,6 +92,7 @@ export async function buildApp(deps: AppDeps, opts: AppOptions): Promise<Fastify
   await app.register(cookie);
   await app.register(rateLimit, { global: true, max: opts.limits.globalMax, timeWindow: opts.limits.windowMs });
   app.decorateRequest('principal', null);
+  app.decorateRequest('guest', null);
 
   // CSRF : cookie SameSite=Strict + refus de toute origine inconnue sur les requêtes qui modifient l'état.
   app.addHook('onRequest', async (req, reply) => {
@@ -133,6 +138,17 @@ export async function buildApp(deps: AppDeps, opts: AppOptions): Promise<Fastify
   const clearSession = (reply: FastifyReply): void => {
     void reply.clearCookie(SESSION_COOKIE, { path: '/' });
   };
+  const setGuestCookie = (reply: FastifyReply, token: string): void => {
+    void reply.setCookie(GUEST_COOKIE, token, {
+      httpOnly: true,
+      secure: opts.cookieSecure,
+      sameSite: 'strict',
+      path: '/',
+    });
+  };
+  const clearGuestCookie = (reply: FastifyReply): void => {
+    void reply.clearCookie(GUEST_COOKIE, { path: '/' });
+  };
 
   /** Authentification + rôle. Le jeton est cherché par son hash ; un client est validé contre machine_state. */
   const guard = (role: Role) => async (req: FastifyRequest, reply: FastifyReply) => {
@@ -154,6 +170,21 @@ export async function buildApp(deps: AppDeps, opts: AppOptions): Promise<Fastify
     if (req.principal === null) throw new Error('Invariant violé : route protégée sans principal');
     return req.principal;
   };
+  /** Session invité : jeton opaque haché, sans compte ni wallet. */
+  const guestGuard = async (req: FastifyRequest, reply: FastifyReply) => {
+    const token: unknown = req.cookies[GUEST_COOKIE];
+    const g = typeof token === 'string' ? await deps.guest.authenticate(token) : null;
+    if (g === null) {
+      clearGuestCookie(reply);
+      return send(reply, 401, 'NO_SESSION', 'Aucune session invité ouverte.');
+    }
+    req.guest = g;
+    return undefined;
+  };
+  const authedGuest = (req: FastifyRequest): GuestPrincipal => {
+    if (req.guest === null) throw new Error('Invariant violé : route invité sans principal');
+    return req.guest;
+  };
   const rl = (max: number) => ({ config: { rateLimit: { max, timeWindow: opts.limits.windowMs } } });
 
   // ------------------------------------------------------------------ public
@@ -169,6 +200,48 @@ export async function buildApp(deps: AppDeps, opts: AppOptions): Promise<Fastify
   app.get('/machine/status', async () => {
     const s = await deps.machine.status();
     return { status: s.kind === 'IDLE' ? 'IDLE' : s.kind === 'MAINTENANCE' ? 'MAINTENANCE' : 'IN_USE' };
+  });
+
+  // ------------------------------------------------------------------- invité
+  // Achat sans compte ni wallet : l'argent est inséré en espèces et n'est jamais rendu.
+  app.get('/guest/products', async () => ({
+    products: (await deps.queries.products()).map((p) => ({ id: p.id, name: p.name, priceAr: p.priceAr, stock: p.stock })),
+  }));
+
+  app.post('/guest/session', rl(opts.limits.loginMax), async (_req, reply) => {
+    const r = await deps.guest.start();
+    if (!r.ok) return machineError(reply, r.error.error, 'guest');
+    setGuestCookie(reply, r.value.token);
+    return r.value.session;
+  });
+
+  app.post('/guest/logout', { preHandler: guestGuard }, async (req, reply) => {
+    const r = await deps.guest.logout(authedGuest(req).guestId);
+    if (!r.ok) return machineError(reply, r.error.error, 'guest');
+    clearGuestCookie(reply);
+    return reply.code(204).send();
+  });
+
+  app.post('/guest/deposit', { preHandler: guestGuard, ...rl(opts.limits.depositMax) }, async (req, reply) => {
+    const body = DepositBody.parse(req.body);
+    const r = await deps.guest.deposit(authedGuest(req).guestId, body.bill, body.insertionId);
+    if (!r.ok) {
+      if (r.error.kind === 'MACHINE' && (r.error.error === 'SESSION_EXPIRED' || r.error.error === 'NO_SESSION')) clearGuestCookie(reply);
+      return guestDepositFailure(reply, r.error);
+    }
+    return r.value;
+  });
+
+  app.post('/guest/orders', { preHandler: guestGuard }, async (req, reply) => {
+    const body = OrderBody.parse(req.body);
+    const header = req.headers['idempotency-key'];
+    const cart: RawCartLine[] = body.items.map((i) => ({ productId: i.productId, qty: i.qty }));
+    const r = await deps.checkout.guestCheckout(authedGuest(req).guestId, cart, typeof header === 'string' ? header : undefined);
+    if (!r.ok) {
+      if (r.error.kind === 'MACHINE' && (r.error.error === 'SESSION_EXPIRED' || r.error.error === 'NO_SESSION')) clearGuestCookie(reply);
+      return checkoutError(reply, r.error, 'guest');
+    }
+    return r.value;
   });
 
   // -------------------------------------------------------------------- auth

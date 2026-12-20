@@ -110,9 +110,10 @@ function UserRow({
     onError,
   });
   return (
-    <li className="flex flex-wrap items-end justify-between gap-3 py-3">
-      <span className="font-medium">
-        {login} {locked && <span className="ml-2 rounded bg-red-100 px-2 py-0.5 text-xs text-red-900">verrouillé</span>}
+    <li className="flex flex-wrap items-end justify-between gap-3 py-3 first:pt-0 last:pb-0">
+      <span className="font-medium text-slate-900">
+        {login}{' '}
+        {locked && <span className="ml-2 rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-900">verrouillé</span>}
       </span>
       <span className="flex items-end gap-2">
         <Field id={`rp-${id}`} label={`Nouveau PIN pour ${login}`}>

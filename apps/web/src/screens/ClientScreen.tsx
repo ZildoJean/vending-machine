@@ -115,11 +115,11 @@ export function ClientScreen({ me, syncedAt, onFinished, onLoggedOut, onOrderUnc
 
   return (
     <div className="grid gap-4 lg:grid-cols-3">
-      <div className="flex items-center justify-between lg:col-span-3">
-        <p className="text-sm">
-          Connecté : <strong>{me.login}</strong>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm lg:col-span-3">
+        <p className="text-sm text-slate-700">
+          Connecté : <strong className="text-slate-900">{me.login}</strong>
         </p>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3">
           <SessionCountdown
             remainingMs={me.remainingMs}
             syncedAt={syncedAt}
@@ -150,40 +150,72 @@ export function ClientScreen({ me, syncedAt, onFinished, onLoggedOut, onOrderUnc
       )}
 
       <Card title="Boissons" className="lg:col-span-2">
-        {productsQ.isPending && <p>Chargement…</p>}
+        {productsQ.isPending && <p className="text-slate-600">Chargement…</p>}
         {productsQ.isError && <Alert>{describeError(productsQ.error)}</Alert>}
         <ul className="grid gap-3 sm:grid-cols-2">
           {products.map((p) => {
             const qty = cart[p.id] ?? 0;
+            const out = p.stock === 0;
             return (
-              <li key={p.id} className="flex flex-col gap-2 rounded-md border border-slate-300 p-3">
-                <div className="flex items-baseline justify-between">
-                  <h3 className="font-semibold">{p.name}</h3>
-                  <span>{formatAr(p.priceAr)}</span>
-                </div>
-                <p className={`text-xs ${p.stock === 0 ? 'font-semibold text-red-800' : 'text-slate-600'}`}>
-                  {p.stock === 0 ? 'Épuisé' : `${p.stock} en stock`}
-                </p>
+              <li
+                key={p.id}
+                className={`flex flex-col gap-3 rounded-xl border p-4 transition-colors ${
+                  out ? 'border-slate-200 bg-slate-50' : 'border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50/30'
+                }`}
+              >
                 <div className="flex items-center gap-3">
-                  <Button
-                    variant="secondary"
-                    aria-label={`Retirer une ${p.name}`}
-                    disabled={busy || qty === 0}
-                    onClick={() => setCart((c) => setQty(c, p, qty - 1))}
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-base font-bold ${
+                      out ? 'bg-slate-200 text-slate-600' : 'bg-blue-100 text-blue-800'
+                    }`}
                   >
-                    −
-                  </Button>
-                  <span aria-label={`Quantité de ${p.name}`} className="min-w-6 text-center text-lg font-semibold">
-                    {qty}
+                    {p.name.trim().charAt(0).toUpperCase() || '•'}
                   </span>
-                  <Button
-                    variant="secondary"
-                    aria-label={`Ajouter une ${p.name}`}
-                    disabled={busy || qty >= p.stock}
-                    onClick={() => setCart((c) => setQty(c, p, qty + 1))}
-                  >
-                    +
-                  </Button>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <h3 className="truncate font-semibold text-slate-900">{p.name}</h3>
+                      <span className="shrink-0 text-sm font-semibold text-slate-700">{formatAr(p.priceAr)}</span>
+                    </div>
+                    <p className={`text-xs ${out ? 'font-semibold text-red-800' : 'text-slate-600'}`}>
+                      {out ? 'Épuisé' : `${p.stock} en stock`}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-auto flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      className="w-11 px-0"
+                      aria-label={`Retirer une ${p.name}`}
+                      disabled={busy || qty === 0}
+                      onClick={() => setCart((c) => setQty(c, p, qty - 1))}
+                    >
+                      −
+                    </Button>
+                    <span
+                      aria-label={`Quantité de ${p.name}`}
+                      className={`flex h-11 min-w-11 items-center justify-center rounded-lg px-3 text-lg font-semibold ${
+                        qty > 0 ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      {qty}
+                    </span>
+                    <Button
+                      variant="secondary"
+                      className="w-11 px-0"
+                      aria-label={`Ajouter une ${p.name}`}
+                      disabled={busy || qty >= p.stock}
+                      onClick={() => setCart((c) => setQty(c, p, qty + 1))}
+                    >
+                      +
+                    </Button>
+                  </div>
+                  {qty > 0 && (
+                    <span aria-hidden="true" className="text-sm font-semibold text-slate-700">
+                      {formatAr(p.priceAr * qty)}
+                    </span>
+                  )}
                 </div>
               </li>
             );
@@ -193,13 +225,16 @@ export function ClientScreen({ me, syncedAt, onFinished, onLoggedOut, onOrderUnc
 
       <div className="flex flex-col gap-4">
         <Card title="Mon wallet">
-          <p className="text-3xl font-bold" aria-label="Solde du wallet">
-            {formatAr(balanceAr)}
-          </p>
-          <p className="mb-3 text-xs text-slate-600">
-            Plafond : {formatAr(capAr)}. Le monnayeur ne rend pas la monnaie : l&apos;argent non dépensé reste dans le wallet.
-          </p>
-          <p className="mb-1 text-sm font-medium" id="slot-label">
+          <div className="mb-4 rounded-xl bg-gradient-to-br from-blue-700 to-indigo-800 p-4 text-white shadow-sm">
+            <p className="text-xs font-semibold uppercase tracking-wide text-blue-100">Solde disponible</p>
+            <p className="text-3xl font-bold" aria-label="Solde du wallet">
+              {formatAr(balanceAr)}
+            </p>
+            <p className="mt-1 text-xs text-blue-100">
+              Plafond : {formatAr(capAr)}. Le monnayeur ne rend pas la monnaie : l&apos;argent non dépensé reste dans le wallet.
+            </p>
+          </div>
+          <p className="mb-2 text-sm font-medium text-slate-800" id="slot-label">
             Fente à billets
           </p>
           <div role="group" aria-labelledby="slot-label" className="grid grid-cols-2 gap-2">
@@ -223,20 +258,20 @@ export function ClientScreen({ me, syncedAt, onFinished, onLoggedOut, onOrderUnc
 
         <Card title="Ma commande">
           {status.kind === 'EMPTY' ? (
-            <p className="text-sm text-slate-700">{message}</p>
+            <p className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{message}</p>
           ) : (
             <>
               <ul className="mb-3 divide-y divide-slate-200 text-sm">
                 {Object.entries(cart).map(([id, qty]) => (
-                  <li key={id} className="flex justify-between py-1">
+                  <li key={id} className="flex justify-between py-1.5">
                     <span>
                       {byId.get(id)?.name} × {qty}
                     </span>
-                    <span>{formatAr((byId.get(id)?.priceAr ?? 0) * qty)}</span>
+                    <span className="font-medium">{formatAr((byId.get(id)?.priceAr ?? 0) * qty)}</span>
                   </li>
                 ))}
               </ul>
-              <p className="mb-2 flex justify-between font-semibold">
+              <p className="mb-3 flex justify-between rounded-lg bg-slate-50 px-3 py-2 font-semibold text-slate-900">
                 <span>Total</span>
                 <span>{formatAr(status.totalAr)}</span>
               </p>
@@ -261,8 +296,8 @@ export function ClientScreen({ me, syncedAt, onFinished, onLoggedOut, onOrderUnc
           )}
         </Card>
 
-        <details className="rounded-lg bg-white p-4 shadow">
-          <summary className="cursor-pointer text-sm font-semibold">Ma dernière commande</summary>
+        <details className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <summary className="cursor-pointer text-sm font-semibold text-slate-800">Ma dernière commande</summary>
           {lastQ.data ? (
             <p className="mt-2 text-sm">
               {lastQ.data.status === 'DISPENSED'

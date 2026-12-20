@@ -31,15 +31,15 @@ export async function setupAppRole(pool: Pool, o: AppRoleOptions): Promise<void>
       `GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO ${r}`,
       `GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO ${r}`,
       // registres : ajout seulement
-      `REVOKE UPDATE ON wallet_ledger, stock_movements, audit_log FROM ${r}`,
+      `REVOKE UPDATE ON wallet_ledger, stock_movements, audit_log, guest_cash_insertions FROM ${r}`,
       // solde et stock : jamais d'écriture directe (ni INSERT ni UPDATE)
       `REVOKE INSERT, UPDATE ON wallets FROM ${r}`,
       `REVOKE INSERT, UPDATE ON products FROM ${r}`,
       `GRANT INSERT (name, price_ar, active) ON products TO ${r}`,
       `GRANT UPDATE (name, price_ar, active) ON products TO ${r}`,
-      // suppression : seulement les sessions
+      // suppression : seulement les sessions (client et invité)
       `REVOKE DELETE ON ALL TABLES IN SCHEMA public FROM ${r}`,
-      `GRANT DELETE ON sessions TO ${r}`,
+      `GRANT DELETE ON sessions, guest_sessions TO ${r}`,
       // le schéma ne doit pas être modifiable
       `REVOKE CREATE ON SCHEMA public FROM ${r}`,
       // verrou de wallet sans droit d'écriture (voir migration lock_wallet)

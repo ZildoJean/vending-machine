@@ -1,6 +1,6 @@
 import { err, ok } from '@vending/shared';
 import type { CheckoutFailure, MoneyConfig, QuoteFailure, Result } from '@vending/shared';
-import { assertValidBalance, validatePrice } from './money';
+import { assertValidBalance, assertValidCash, validatePrice } from './money';
 
 export interface Product {
   readonly id: string;
@@ -102,6 +102,29 @@ export function validateCheckout(
       code: 'INSUFFICIENT_FUNDS',
       totalAr: quote.value.totalAr,
       missingAr: quote.value.totalAr - balance,
+    });
+  }
+  return quote;
+}
+
+/**
+ * Variante invité : le paiement est l'argent DÉJÀ INSÉRÉ (pas de wallet).
+ * Le reste éventuel (inséré > total) n'est pas rendu : il n'est pas remboursable.
+ */
+export function validateGuestCheckout(
+  cart: readonly RawCartLine[],
+  products: readonly Product[],
+  insertedAr: number,
+  cfg: MoneyConfig,
+): Result<Quote, CheckoutFailure> {
+  assertValidCash(insertedAr, cfg);
+  const quote = quoteCart(cart, products, cfg);
+  if (!quote.ok) return quote;
+  if (quote.value.totalAr > insertedAr) {
+    return err({
+      code: 'INSUFFICIENT_FUNDS',
+      totalAr: quote.value.totalAr,
+      missingAr: quote.value.totalAr - insertedAr,
     });
   }
   return quote;

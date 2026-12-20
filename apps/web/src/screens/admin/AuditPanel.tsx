@@ -16,15 +16,15 @@ export function AuditPanel() {
       {q.isError && <Alert>{describeError(q.error)}</Alert>}
       <ul className="divide-y divide-slate-200 text-sm">
         {(q.data?.entries ?? []).map((e) => (
-          <li key={e.id} className="py-2">
+          <li key={e.id} className="flex flex-col gap-1 py-2.5 first:pt-0 last:pb-0">
             <p>
               <span className="text-slate-600">{new Date(e.createdAt).toLocaleString('fr-FR')}</span> —{' '}
-              <strong>{ACTION_LABELS[e.action] ?? e.action}</strong>
+              <strong className="text-slate-900">{ACTION_LABELS[e.action] ?? e.action}</strong>
             </p>
             {(e.oldValue !== null || e.newValue !== null) && (
               <details>
                 <summary className="cursor-pointer text-xs text-slate-600">Détails</summary>
-                <pre className="overflow-x-auto rounded bg-slate-50 p-2 text-xs">
+                <pre className="mt-1 overflow-x-auto rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs text-slate-800">
                   {JSON.stringify({ avant: e.oldValue, après: e.newValue }, null, 2)}
                 </pre>
               </details>

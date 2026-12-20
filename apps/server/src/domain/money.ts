@@ -1,5 +1,5 @@
 import { err, ok } from '@vending/shared';
-import type { AmountError, DepositError, MoneyConfig, PriceError, Result } from '@vending/shared';
+import type { AmountError, CashInsertionError, DepositError, MoneyConfig, PriceError, Result } from '@vending/shared';
 
 /**
  * Valide un montant venant de l'extérieur (réseau). `unknown` volontaire :
@@ -29,6 +29,27 @@ export function validateDeposit(balance: number, bill: unknown, cfg: MoneyConfig
   }
   const next = balance + amount.value;
   if (next > cfg.walletCap) return err('WALLET_CAP_EXCEEDED');
+  return ok(next);
+}
+
+/** Invariant du cash invité : entier, >= 0, multiple du pas, <= plafond de la machine. */
+export function assertValidCash(cashAr: number, cfg: MoneyConfig): void {
+  if (!Number.isSafeInteger(cashAr) || cashAr < 0 || cashAr % cfg.step !== 0 || cashAr > cfg.walletCap) {
+    throw new Error(`Invariant violé : montant inséré invalide (${String(cashAr)})`);
+  }
+}
+
+/**
+ * Valide l'insertion d'UN billet en mode invité (sans wallet). Renvoie le NOUVEAU montant inséré.
+ * Le plafond s'applique au montant inséré total ; au-delà, le billet est refusé en entier.
+ */
+export function validateCashInsertion(insertedAr: number, bill: unknown, cfg: MoneyConfig): Result<number, CashInsertionError> {
+  assertValidCash(insertedAr, cfg);
+  const amount = validateAmount(bill, cfg);
+  if (!amount.ok) return amount;
+  if (!cfg.freeAmountMode && !cfg.acceptedBills.includes(amount.value)) return err('BILL_NOT_ACCEPTED');
+  const next = insertedAr + amount.value;
+  if (next > cfg.walletCap) return err('CASH_CAP_EXCEEDED');
   return ok(next);
 }
 

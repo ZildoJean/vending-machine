@@ -41,6 +41,7 @@ export class FakeUnitOfWork implements UnitOfWork {
         orders: unused('orders'),
         catalog: unused('catalog'),
         wallet: unused('wallet'),
+        guest: unused('guest'),
         users: unused('users'),
         sessions: unused('sessions'),
         products: unused('products'),

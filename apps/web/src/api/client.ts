@@ -4,6 +4,8 @@ import type {
   ApiErrorCode,
   AuditEntryDto,
   DepositResult,
+  GuestDepositResult,
+  GuestSessionDto,
   MeResponse,
   OrderOutcome,
   ProductDto,
@@ -48,6 +50,13 @@ export interface Api {
   deposit(body: { bill: number; insertionId: string }): Promise<DepositResult>;
   order(items: { productId: string; qty: number }[], idempotencyKey: string): Promise<OrderOutcome>;
   lastOrder(): Promise<OrderOutcome | null>;
+  guest: {
+    products(): Promise<{ products: ProductDto[] }>;
+    start(): Promise<GuestSessionDto>;
+    deposit(body: { bill: number; insertionId: string }): Promise<GuestDepositResult>;
+    order(items: { productId: string; qty: number }[], idempotencyKey: string): Promise<OrderOutcome>;
+    logout(): Promise<void>;
+  };
   admin: {
     machine(): Promise<AdminMachineDto>;
     enterMaintenance(): Promise<void>;
@@ -119,6 +128,13 @@ export function createApi(cfg: ApiConfig): Api {
         if (e instanceof ApiError && e.status === 404) return null;
         throw e;
       }
+    },
+    guest: {
+      products: () => get('/guest/products'),
+      start: () => request('POST', '/guest/session', { quiet401: true }),
+      deposit: (b) => request('POST', '/guest/deposit', { body: b, quiet401: true }),
+      order: (items, key) => request('POST', '/guest/orders', { body: { items }, headers: { 'idempotency-key': key }, quiet401: true }),
+      logout: () => request('POST', '/guest/logout', { quiet401: true }),
     },
     admin: {
       machine: () => get('/admin/machine'),

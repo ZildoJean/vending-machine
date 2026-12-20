@@ -19,7 +19,8 @@ export interface OrderItemRecord {
 }
 export interface OrderRecord {
   readonly id: string;
-  readonly userId: string;
+  readonly userId: string | null;
+  readonly guestId: string | null;
   readonly status: OrderStatus;
   readonly totalAr: number;
   readonly refundedAr: number;
@@ -30,7 +31,8 @@ export interface OrderRecord {
   readonly items: readonly OrderItemRecord[];
 }
 export interface NewOrder {
-  readonly userId: string;
+  readonly userId: string | null;
+  readonly guestId: string | null;
   readonly idempotencyKey: string;
   readonly createdAt: number;
   readonly quote: Quote;
@@ -44,6 +46,7 @@ export interface OrderFinish {
 
 export interface OrderStore {
   findByKey(userId: string, idempotencyKey: string): Promise<OrderRecord | null>;
+  findByGuestKey(guestId: string, idempotencyKey: string): Promise<OrderRecord | null>;
   findById(orderId: string, opts: { readonly lock: boolean }): Promise<OrderRecord | null>;
   findPendingId(): Promise<string | null>;
   /** Dernière commande d'un client (la plus récente). */
@@ -66,6 +69,22 @@ export interface WalletStore {
   balance(userId: string): Promise<number>;
   findDeposit(insertionId: string): Promise<{ readonly userId: string; readonly amountAr: number } | null>;
   appendDeposit(userId: string, amountAr: number, insertionId: string, createdAt: number): Promise<void>;
+}
+
+export interface GuestSessionRecord {
+  readonly guestId: string;
+  readonly tokenHash: string;
+  readonly createdAt: number;
+  readonly lastSeenAt: number;
+}
+export interface GuestStore {
+  createSession(input: { readonly guestId: string; readonly tokenHash: string; readonly now: number }): Promise<void>;
+  findByHash(tokenHash: string): Promise<GuestSessionRecord | null>;
+  findInsertion(insertionId: string): Promise<{ readonly guestId: string; readonly amountAr: number } | null>;
+  insertedTotal(guestId: string): Promise<number>;
+  appendInsertion(guestId: string, amountAr: number, insertionId: string, createdAt: number): Promise<void>;
+  /** Supprime les sessions invitées inactives et jamais utilisées (ni commande, ni insertion). */
+  purgeStale(now: number, maxAgeMs: number): Promise<number>;
 }
 
 export type Role = 'CLIENT' | 'ADMIN';
@@ -181,6 +200,7 @@ export interface TxContext {
   readonly orders: OrderStore;
   readonly catalog: CatalogStore;
   readonly wallet: WalletStore;
+  readonly guest: GuestStore;
   readonly users: UserStore;
   readonly sessions: SessionStore;
   readonly products: ProductAdminStore;

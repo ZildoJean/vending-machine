@@ -46,6 +46,7 @@ export const API_ERROR_CODES = [
   'NOT_MULTIPLE_OF_STEP',
   'BILL_NOT_ACCEPTED',
   'WALLET_CAP_EXCEEDED',
+  'CASH_CAP_EXCEEDED',
   // administration
   'MAINTENANCE_REQUIRED',
   'MAINTENANCE_OWNED_BY_OTHER',
@@ -79,6 +80,18 @@ export interface DepositResult {
   readonly balanceAr: number;
   readonly replayed: boolean;
 }
+/** Session d'achat invité : paiement en espèces, sans wallet ni rendu de monnaie. */
+export interface GuestSessionDto {
+  readonly remainingMs: number | null;
+  readonly insertedAr: number;
+  readonly acceptedBills: readonly number[];
+  readonly cashCapAr: number;
+}
+export interface GuestDepositResult {
+  readonly insertedAr: number;
+  readonly replayed: boolean;
+  readonly remainingMs: number;
+}
 export type OrderStatus = 'PENDING_DISPENSE' | 'DISPENSED' | 'PARTIALLY_DISPENSED' | 'FAILED';
 export interface OrderOutcome {
   readonly orderId: string;
@@ -88,6 +101,9 @@ export interface OrderOutcome {
   readonly balanceAr: number;
   readonly items: readonly { readonly productId: string; readonly qty: number; readonly deliveredQty: number }[];
   readonly replayed: boolean;
+  /** Achat invité en espèces uniquement (aucun wallet) : montant inséré et montant non rendu. */
+  readonly cashInsertedAr?: number;
+  readonly cashKeptAr?: number;
 }
 export interface AdminProductDto extends ProductDto {
   readonly active: boolean;

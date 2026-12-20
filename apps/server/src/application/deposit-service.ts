@@ -49,6 +49,8 @@ export class DepositService {
         if (!statesEqual(state, touched.state)) await tx.machine.save(touched.state);
         return ok({ balanceAr: await tx.wallet.balance(userId), replayed: true });
       }
+      // Un identifiant d'insertion déjà utilisé par un invité ne peut pas créditer un wallet.
+      if ((await tx.guest.findInsertion(insertionId)) !== null) return err({ kind: 'INSERTION_ID_REUSED' });
 
       const balance = await tx.wallet.balanceForUpdate(userId);
       const inspected = typeof bill === 'number' ? acceptor.inspect(bill) : { accepted: false as const, reason: 'NOT_A_NUMBER' };

@@ -63,13 +63,27 @@ export const products = pgTable(
   ],
 );
 
+/** Sessions d'achat invité : jeton opaque haché, sans compte ni wallet. */
+export const guestSessions = pgTable(
+  'guest_sessions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tokenHash: text('token_hash').notNull(),
+    createdAt: ms('created_at').notNull(),
+    lastSeenAt: ms('last_seen_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('guest_sessions_token_hash_uq').on(t.tokenHash),
+    check('guest_sessions_hash_len_ck', sql`char_length(${t.tokenHash}) = 64`),
+  ],
+);
+
 export const orders = pgTable(
   'orders',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    userId: uuid('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'restrict' }),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'restrict' }),
+    guestId: uuid('guest_id').references(() => guestSessions.id, { onDelete: 'restrict' }),
     status: text('status').notNull(),
     totalAr: integer('total_ar').notNull(),
     refundedAr: integer('refunded_ar').notNull().default(0),
@@ -79,20 +93,28 @@ export const orders = pgTable(
   },
   (t) => [
     uniqueIndex('orders_user_idem_uq').on(t.userId, t.idempotencyKey),
+    uniqueIndex('orders_guest_idem_uq')
+      .on(t.guestId, t.idempotencyKey)
+      .where(sql`${t.guestId} IS NOT NULL`),
     // Au plus UNE commande en cours de distribution dans toute la machine.
     uniqueIndex('orders_one_pending_uq')
       .on(t.status)
       .where(sql`${t.status} = 'PENDING_DISPENSE'`),
     index('orders_user_created_idx').on(t.userId, t.createdAt),
+    index('orders_guest_created_idx').on(t.guestId, t.createdAt),
+    check('orders_payer_ck', sql`(${t.userId} IS NOT NULL) <> (${t.guestId} IS NOT NULL)`),
     check('orders_status_ck', sql`${t.status} IN ('PENDING_DISPENSE', 'DISPENSED', 'PARTIALLY_DISPENSED', 'FAILED')`),
     check('orders_total_ck', sql`${t.totalAr} > 0 AND ${t.totalAr} <= ${CAP} AND ${t.totalAr} % ${STEP} = 0`),
     check('orders_refund_step_ck', sql`${t.refundedAr} >= 0 AND ${t.refundedAr} % ${STEP} = 0`),
     check(
       'orders_refund_coherence_ck',
-      sql`(${t.status} = 'PENDING_DISPENSE' AND ${t.refundedAr} = 0)
-        OR (${t.status} = 'DISPENSED' AND ${t.refundedAr} = 0)
-        OR (${t.status} = 'PARTIALLY_DISPENSED' AND ${t.refundedAr} > 0 AND ${t.refundedAr} < ${t.totalAr})
-        OR (${t.status} = 'FAILED' AND ${t.refundedAr} = ${t.totalAr})`,
+      sql`(${t.guestId} IS NOT NULL AND ${t.refundedAr} = 0 AND ${t.status} IN ('PENDING_DISPENSE', 'DISPENSED', 'PARTIALLY_DISPENSED', 'FAILED'))
+        OR (${t.guestId} IS NULL AND (
+          (${t.status} = 'PENDING_DISPENSE' AND ${t.refundedAr} = 0)
+          OR (${t.status} = 'DISPENSED' AND ${t.refundedAr} = 0)
+          OR (${t.status} = 'PARTIALLY_DISPENSED' AND ${t.refundedAr} > 0 AND ${t.refundedAr} < ${t.totalAr})
+          OR (${t.status} = 'FAILED' AND ${t.refundedAr} = ${t.totalAr})
+        ))`,
     ),
     check('orders_finished_ck', sql`(${t.status} = 'PENDING_DISPENSE') = (${t.finishedAt} IS NULL)`),
     check('orders_idem_len_ck', sql`char_length(${t.idempotencyKey}) BETWEEN 8 AND 100`),
@@ -157,6 +179,25 @@ export const walletLedger = pgTable(
   ],
 );
 
+/** Billets insérés par un invité : paiement en espèces, sans wallet ; registre append-only. */
+export const guestCashInsertions = pgTable(
+  'guest_cash_insertions',
+  {
+    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    guestId: uuid('guest_id')
+      .notNull()
+      .references(() => guestSessions.id, { onDelete: 'restrict' }),
+    amountAr: integer('amount_ar').notNull(),
+    insertionId: text('insertion_id').notNull(),
+    createdAt: ms('created_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('guest_cash_insertions_insertion_uq').on(t.insertionId),
+    index('guest_cash_insertions_guest_idx').on(t.guestId, t.id),
+    check('guest_cash_insertions_amount_ck', sql`${t.amountAr} > 0 AND ${t.amountAr} <= ${CAP} AND ${t.amountAr} % ${STEP} = 0`),
+  ],
+);
+
 /** Registre append-only des mouvements de stock. */
 export const stockMovements = pgTable(
   'stock_movements',
@@ -200,6 +241,7 @@ export const machineState = pgTable(
     kind: text('kind').notNull(),
     userId: uuid('user_id').references(() => users.id, { onDelete: 'restrict' }),
     adminId: uuid('admin_id').references(() => users.id, { onDelete: 'restrict' }),
+    guestId: uuid('guest_id').references(() => guestSessions.id, { onDelete: 'restrict' }),
     startedAt: ms('started_at'),
     lastActivityAt: ms('last_activity_at'),
     phase: text('phase'),
@@ -208,9 +250,10 @@ export const machineState = pgTable(
     check('machine_state_singleton_ck', sql`${t.id} = 1`),
     check(
       'machine_state_shape_ck',
-      sql`(${t.kind} = 'IDLE' AND ${t.userId} IS NULL AND ${t.adminId} IS NULL AND ${t.startedAt} IS NULL AND ${t.lastActivityAt} IS NULL AND ${t.phase} IS NULL)
-        OR (${t.kind} = 'CLIENT_ACTIVE' AND ${t.userId} IS NOT NULL AND ${t.adminId} IS NULL AND ${t.startedAt} IS NOT NULL AND ${t.lastActivityAt} IS NOT NULL AND ${t.startedAt} <= ${t.lastActivityAt} AND COALESCE(${t.phase} IN ('SELECTING', 'DISPENSING'), false))
-        OR (${t.kind} = 'MAINTENANCE' AND ${t.adminId} IS NOT NULL AND ${t.userId} IS NULL AND ${t.startedAt} IS NOT NULL AND ${t.lastActivityAt} IS NOT NULL AND ${t.startedAt} <= ${t.lastActivityAt} AND ${t.phase} IS NULL)`,
+      sql`(${t.kind} = 'IDLE' AND ${t.userId} IS NULL AND ${t.adminId} IS NULL AND ${t.guestId} IS NULL AND ${t.startedAt} IS NULL AND ${t.lastActivityAt} IS NULL AND ${t.phase} IS NULL)
+        OR (${t.kind} = 'CLIENT_ACTIVE' AND ${t.userId} IS NOT NULL AND ${t.adminId} IS NULL AND ${t.guestId} IS NULL AND ${t.startedAt} IS NOT NULL AND ${t.lastActivityAt} IS NOT NULL AND ${t.startedAt} <= ${t.lastActivityAt} AND COALESCE(${t.phase} IN ('SELECTING', 'DISPENSING'), false))
+        OR (${t.kind} = 'GUEST_ACTIVE' AND ${t.userId} IS NULL AND ${t.adminId} IS NULL AND ${t.guestId} IS NOT NULL AND ${t.startedAt} IS NOT NULL AND ${t.lastActivityAt} IS NOT NULL AND ${t.startedAt} <= ${t.lastActivityAt} AND COALESCE(${t.phase} IN ('SELECTING', 'DISPENSING'), false))
+        OR (${t.kind} = 'MAINTENANCE' AND ${t.adminId} IS NOT NULL AND ${t.userId} IS NULL AND ${t.guestId} IS NULL AND ${t.startedAt} IS NOT NULL AND ${t.lastActivityAt} IS NOT NULL AND ${t.startedAt} <= ${t.lastActivityAt} AND ${t.phase} IS NULL)`,
     ),
   ],
 );
