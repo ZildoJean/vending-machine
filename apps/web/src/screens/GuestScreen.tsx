@@ -3,10 +3,12 @@ import { formatAr } from '@vending/shared';
 import type { GuestSessionDto, OrderOutcome, ProductDto } from '@vending/shared';
 import { useMemo, useRef, useState } from 'react';
 import { ApiError, NetworkError } from '../api/client';
+import { BillGrid } from '../components/BillGrid';
+import { OrderItems } from '../components/OrderItems';
+import { ProductCatalog } from '../components/ProductCatalog';
 import { SessionCountdown } from '../components/SessionCountdown';
-import { Alert, Button, Card } from '../components/ui';
+import { Alert, Button } from '../components/ui';
 import { GUEST_CANCEL_NOTICE, GUEST_EXPIRED_NOTICE, describeError } from '../i18n/fr';
-import { canInsert } from '../lib/bills';
 import { cartLines, cartStatus, prune, setQty } from '../lib/cart-model';
 import type { Cart } from '../lib/cart-model';
 import { IdempotencyKeys } from '../lib/idempotency';
@@ -33,6 +35,7 @@ export function GuestScreen({ session, syncedAt, onFinished, onExit }: Props) {
   const [rawCart, setRawCart] = useState<Cart>({});
   const [error, setError] = useState<string | null>(null);
   const [lost, setLost] = useState<{ bill: number; id: string } | null>(null);
+  const [confirmQuit, setConfirmQuit] = useState(false);
   const keys = useRef(new IdempotencyKeys());
   const capAr = session.cashCapAr;
 
@@ -100,218 +103,219 @@ export function GuestScreen({ session, syncedAt, onFinished, onExit }: Props) {
   const status = cartStatus(cart, products, insertedAr, capAr);
   const busy = checkout.isPending || deposit.isPending || logout.isPending;
   const byId = new Map(products.map((p) => [p.id, p]));
-  const leftoverAr = status.kind === 'EMPTY' ? 0 : Math.max(0, insertedAr - status.totalAr);
+  const totalAr = status.kind === 'EMPTY' ? 0 : status.totalAr;
+  const missingAr = status.kind === 'NEED_MONEY' ? status.missingAr : 0;
+  const leftoverAr = Math.max(0, insertedAr - totalAr);
+  const itemCount = Object.values(cart).reduce((n, qty) => n + qty, 0);
 
   const insert = (bill: number) => {
     setError(null);
     deposit.mutate({ bill, id: uuid() });
   };
 
-  const message = (() => {
-    switch (status.kind) {
-      case 'EMPTY':
-        return 'Choisissez au moins une boisson.';
-      case 'OK':
-        return `Prêt : ${formatAr(status.totalAr)} seront encaissés.`;
-      case 'NEED_MONEY':
-        return `Il manque ${formatAr(status.missingAr)} : insérez des billets.`;
-      case 'OVER_CAP':
-        return `Le total (${formatAr(status.totalAr)}) dépasse le montant maximal (${formatAr(capAr)}).`;
+  const payDisabledReason =
+    status.kind === 'EMPTY'
+      ? 'Choisissez au moins une boisson.'
+      : status.kind === 'NEED_MONEY'
+        ? `Il manque ${formatAr(status.missingAr)}.`
+        : status.kind === 'OVER_CAP'
+          ? `Le total dépasse le maximum de ${formatAr(capAr)}.`
+          : null;
+
+  const onQuit = () => {
+    if (insertedAr > 0) {
+      setConfirmQuit(true);
+      return;
     }
-  })();
+    logout.mutate();
+  };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm lg:col-span-3">
-        <div>
-          <p className="text-sm font-semibold text-slate-900">Achat sans compte</p>
-          <p className="text-xs text-slate-600">Paiement en espèces — pas de wallet, pas de monnaie rendue.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <SessionCountdown
-            remainingMs={timer.remainingMs}
-            syncedAt={timer.syncedAt}
-            onExpire={() => {
-              void api.guest.logout().catch(() => undefined);
-              leave(GUEST_EXPIRED_NOTICE);
-            }}
-          />
-          <Button variant="secondary" onClick={() => logout.mutate()} disabled={logout.isPending || checkout.isPending}>
-            Quitter
-          </Button>
-        </div>
-      </div>
-
-      {error !== null && (
-        <div className="lg:col-span-3">
-          <Alert>{error}</Alert>
-          {lost !== null && (
-            <Button
-              variant="secondary"
-              className="mt-2"
-              onClick={() => {
-                setError(null);
-                deposit.mutate(lost);
+    <div className="min-h-screen bg-[var(--color-paper)]">
+      <header className="sticky top-0 z-30 bg-[var(--color-navy)] text-white">
+        <div className="mx-auto flex min-h-[72px] w-full max-w-[1380px] items-center justify-between gap-4 px-4 sm:px-6">
+          <div className="min-w-0">
+            <h1 className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+              <span className="truncate font-[family-name:var(--font-display)] text-[1.55rem] font-semibold leading-none tracking-tight text-white">
+                Distributeur de boissons
+              </span>
+              <span className="truncate text-[0.95rem] font-medium text-white/72">
+                Paiement en espèces
+              </span>
+            </h1>
+          </div>
+          <div className="flex shrink-0 items-center gap-3">
+            <SessionCountdown
+              remainingMs={timer.remainingMs}
+              syncedAt={timer.syncedAt}
+              onExpire={() => {
+                void api.guest.logout().catch(() => undefined);
+                leave(GUEST_EXPIRED_NOTICE);
               }}
+              tone="onDark"
+            />
+            <button
+              type="button"
+              onClick={onQuit}
+              disabled={logout.isPending || checkout.isPending}
+              className="inline-flex min-h-10 items-center justify-center rounded-xl border border-white/20 bg-white/8 px-4 text-sm font-semibold text-white transition-colors hover:bg-white/14 disabled:cursor-not-allowed disabled:opacity-55"
             >
-              Réessayer l&apos;insertion du billet de {formatAr(lost.bill)}
-            </Button>
-          )}
+              Quitter
+            </button>
+          </div>
         </div>
-      )}
+      </header>
 
-      <Card title="Boissons" className="lg:col-span-2">
-        {productsQ.isPending && <p className="text-slate-600">Chargement…</p>}
-        {productsQ.isError && <Alert>{describeError(productsQ.error)}</Alert>}
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {products.map((p) => {
-            const qty = cart[p.id] ?? 0;
-            const out = p.stock === 0;
-            return (
-              <li
-                key={p.id}
-                className={`flex flex-col gap-3 rounded-xl border p-4 transition-colors ${
-                  out ? 'border-slate-200 bg-slate-50' : 'border-slate-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/30'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <span
-                    aria-hidden="true"
-                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-base font-bold ${
-                      out ? 'bg-slate-200 text-slate-600' : 'bg-emerald-100 text-emerald-800'
-                    }`}
+      <div className="mx-auto flex w-full max-w-[1380px] flex-col gap-4 px-4 py-4 sm:px-6">
+        {confirmQuit && (
+          <div className="rounded-xl border border-[var(--color-danger-line)] bg-[var(--color-danger-soft)] p-4">
+            <p className="text-sm font-medium text-[var(--color-danger)]">
+              Quitter l&apos;achat ? {formatAr(insertedAr)} déjà inséré(s) ne seront pas rendus : la machine ne rend pas la monnaie.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button size="sm" variant="danger" onClick={() => logout.mutate()} disabled={logout.isPending}>
+                Quitter quand même
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => setConfirmQuit(false)} disabled={logout.isPending}>
+                Continuer l&apos;achat
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {error !== null && (
+          <Alert kind="error" floating position="top" onClose={() => setError(null)}>
+            <div className="flex flex-col gap-2">
+              <span>{error}</span>
+              {lost !== null && (
+                <div>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => {
+                      setError(null);
+                      deposit.mutate(lost);
+                    }}
                   >
-                    {p.name.trim().charAt(0).toUpperCase() || '•'}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <h3 className="truncate font-semibold text-slate-900">{p.name}</h3>
-                      <span className="shrink-0 text-sm font-semibold text-slate-700">{formatAr(p.priceAr)}</span>
-                    </div>
-                    <p className={`text-xs ${out ? 'font-semibold text-red-800' : 'text-slate-600'}`}>
-                      {out ? 'Épuisé' : `${p.stock} en stock`}
+                    Réessayer l&apos;insertion du billet de {formatAr(lost.bill)}
+                  </Button>
+                </div>
+              )}
+            </div>
+          </Alert>
+        )}
+
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(400px,0.82fr)] lg:items-start">
+          <div className="order-2 min-w-0 lg:order-none">
+            <ProductCatalog
+              products={products}
+              cart={cart}
+              busy={busy}
+              isPending={productsQ.isPending}
+              error={productsQ.isError ? productsQ.error : null}
+              onSetQty={(p, qty) => setCart((c) => setQty(c, p, qty))}
+            />
+          </div>
+
+          <aside className="order-1 lg:order-none">
+            <div id="commande" className="overflow-hidden rounded-[1.25rem] border border-[var(--color-line)] bg-white shadow-[0_10px_30px_-24px_rgba(23,27,46,0.35)]">
+              <div className="bg-[var(--color-navy)] px-5 py-4 text-white">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="text-sm font-medium text-white/75">Montant inséré</p>
+                    <p className="mt-1.5 font-[family-name:var(--font-display)] text-[2.7rem] font-semibold leading-none tracking-tight text-white" aria-label="Montant inséré">
+                      {formatAr(insertedAr)}
                     </p>
                   </div>
+                  <span className="shrink-0 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-white/85">
+                    Max {formatAr(capAr)}
+                  </span>
                 </div>
-                <div className="mt-auto flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="secondary"
-                      className="w-11 px-0"
-                      aria-label={`Retirer une ${p.name}`}
-                      disabled={busy || qty === 0}
-                      onClick={() => setCart((c) => setQty(c, p, qty - 1))}
-                    >
-                      −
-                    </Button>
-                    <span
-                      aria-label={`Quantité de ${p.name}`}
-                      className={`flex h-11 min-w-11 items-center justify-center rounded-lg px-3 text-lg font-semibold ${
-                        qty > 0 ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'
-                      }`}
-                    >
-                      {qty}
-                    </span>
-                    <Button
-                      variant="secondary"
-                      className="w-11 px-0"
-                      aria-label={`Ajouter une ${p.name}`}
-                      disabled={busy || qty >= p.stock}
-                      onClick={() => setCart((c) => setQty(c, p, qty + 1))}
-                    >
-                      +
-                    </Button>
-                  </div>
-                  {qty > 0 && (
-                    <span aria-hidden="true" className="text-sm font-semibold text-slate-700">
-                      {formatAr(p.priceAr * qty)}
-                    </span>
+
+                <div className="mt-3">
+                  <BillGrid
+                    bills={session.acceptedBills}
+                    currentAr={insertedAr}
+                    capAr={capAr}
+                    busy={busy}
+                    onInsert={insert}
+                    slotId="guest-slot-label"
+                    capErrorMessage="Le plafond de la machine serait dépassé"
+                  />
+                  <p className="mt-3 text-xs leading-relaxed text-white/72">La machine ne rend pas la monnaie.</p>
+                </div>
+              </div>
+
+              <div className="px-5 py-4">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="text-[0.9375rem] font-semibold tracking-tight text-[var(--color-ink)]">Votre commande</h2>
+                  <span className="text-xs font-medium text-[var(--color-ink-muted)]">
+                    {itemCount > 0 ? `${itemCount} article${itemCount > 1 ? 's' : ''}` : 'Aucun article'}
+                  </span>
+                </div>
+
+                <div className="mt-3 min-h-[88px]">
+                  {status.kind !== 'EMPTY' ? (
+                    <OrderItems cart={cart} byId={byId} />
+                  ) : (
+                    <p className="py-2 text-sm text-[var(--color-ink-muted)]">Votre sélection s’affichera ici.</p>
                   )}
                 </div>
-              </li>
-            );
-          })}
-        </ul>
-      </Card>
 
-      <div className="flex flex-col gap-4">
-        <Card title="Paiement en espèces">
-          <div className="mb-4 rounded-xl bg-gradient-to-br from-emerald-700 to-teal-800 p-4 text-white shadow-sm">
-            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-100">Montant inséré</p>
-            <p className="text-3xl font-bold" aria-label="Montant inséré">
-              {formatAr(insertedAr)}
-            </p>
-            <p className="mt-1 text-xs text-emerald-100">
-              Pas de wallet : la machine ne rend pas la monnaie. Le reste de l&apos;argent inséré n&apos;est pas remboursé.
-            </p>
-          </div>
-          <p className="mb-2 text-sm font-medium text-slate-800" id="guest-slot-label">
-            Fente à billets
-          </p>
-          <div role="group" aria-labelledby="guest-slot-label" className="grid grid-cols-2 gap-2">
-            {session.acceptedBills.map((bill) => {
-              const fits = canInsert(insertedAr, bill, capAr);
-              return (
+                <dl className="mt-3 space-y-2 border-t border-[var(--color-line)] pt-3 text-sm">
+                  <div className="flex items-baseline justify-between gap-4">
+                    <dt className="text-[var(--color-ink-muted)]">Total</dt>
+                    <dd className="font-[family-name:var(--font-display)] text-[1.6rem] font-semibold leading-none tracking-tight tabular-nums text-[var(--color-ink)]">
+                      {formatAr(totalAr)}
+                    </dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-4">
+                    <dt className="text-[var(--color-ink-muted)]">Inséré</dt>
+                    <dd className="font-semibold tabular-nums text-[var(--color-ink)]">{formatAr(insertedAr)}</dd>
+                  </div>
+                  {status.kind === 'NEED_MONEY' && (
+                    <div className="flex items-baseline justify-between gap-4 rounded-lg bg-[var(--color-danger-soft)] px-3 py-2">
+                      <dt className="font-medium text-[var(--color-danger)]">Il manque</dt>
+                      <dd className="font-semibold tabular-nums text-[var(--color-danger)]">{formatAr(missingAr)}</dd>
+                    </div>
+                  )}
+                  {status.kind !== 'NEED_MONEY' && status.kind !== 'EMPTY' && leftoverAr > 0 && (
+                    <div className="flex items-baseline justify-between gap-4 rounded-lg bg-[var(--color-accent-soft)] px-3 py-2">
+                      <dt className="font-medium text-[var(--color-ink)]">Non rendu</dt>
+                      <dd className="font-semibold tabular-nums text-[var(--color-ink)]">{formatAr(leftoverAr)}</dd>
+                    </div>
+                  )}
+                  {status.kind === 'OK' && leftoverAr === 0 && (
+                    <div className="flex items-baseline justify-between gap-4 rounded-lg bg-[var(--color-success-soft)] px-3 py-2">
+                      <dt className="font-medium text-[var(--color-success)]">Compte exact</dt>
+                      <dd className="font-semibold tabular-nums text-[var(--color-success)]">{formatAr(0)}</dd>
+                    </div>
+                  )}
+                </dl>
+
                 <Button
-                  key={bill}
-                  variant="secondary"
-                  disabled={busy || !fits}
-                  title={fits ? undefined : 'Le plafond de la machine serait dépassé'}
-                  aria-label={`Insérer un billet de ${formatAr(bill)}`}
-                  onClick={() => insert(bill)}
+                  className="mt-4 min-h-12 w-full text-[0.95rem]"
+                  disabled={status.kind !== 'OK' || busy}
+                  aria-busy={checkout.isPending}
+                  onClick={() => {
+                    setError(null);
+                    checkout.mutate();
+                  }}
                 >
-                  {formatAr(bill)}
+                  {checkout.isPending ? 'Distribution en cours…' : 'Payer'}
                 </Button>
-              );
-            })}
-          </div>
-        </Card>
-
-        <Card title="Ma commande">
-          {status.kind === 'EMPTY' ? (
-            <p className="mb-3 rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{message}</p>
-          ) : (
-            <>
-              <ul className="mb-3 divide-y divide-slate-200 text-sm">
-                {Object.entries(cart).map(([id, qty]) => (
-                  <li key={id} className="flex justify-between py-1.5">
-                    <span>
-                      {byId.get(id)?.name} × {qty}
-                    </span>
-                    <span className="font-medium">{formatAr((byId.get(id)?.priceAr ?? 0) * qty)}</span>
-                  </li>
-                ))}
-              </ul>
-              <p className="mb-3 flex justify-between rounded-lg bg-slate-50 px-3 py-2 font-semibold text-slate-900">
-                <span>Total</span>
-                <span>{formatAr(status.totalAr)}</span>
-              </p>
-              {leftoverAr > 0 && (
-                <p className="mb-3 flex justify-between rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                  <span>Non rendu (pas de monnaie)</span>
-                  <span className="font-semibold">{formatAr(leftoverAr)}</span>
-                </p>
-              )}
-              <p className={`mb-3 text-sm ${status.kind === 'OK' ? 'text-emerald-800' : 'text-amber-900'}`}>{message}</p>
-            </>
-          )}
-          <Button
-            className="w-full"
-            disabled={status.kind !== 'OK' || busy}
-            aria-busy={checkout.isPending}
-            onClick={() => {
-              setError(null);
-              checkout.mutate();
-            }}
-          >
-            {checkout.isPending ? 'Distribution en cours…' : 'Valider la commande'}
-          </Button>
-          {checkout.isPending && (
-            <p role="status" className="mt-2 text-sm">
-              Votre commande est en cours de distribution, ne quittez pas la page.
-            </p>
-          )}
-        </Card>
+                {payDisabledReason && status.kind !== 'OK' && status.kind !== 'EMPTY' && (
+                  <p className="mt-2 text-center text-xs leading-relaxed text-[var(--color-ink-muted)]">{payDisabledReason}</p>
+                )}
+                {checkout.isPending && (
+                  <p role="status" className="mt-2 text-sm leading-relaxed text-[var(--color-ink-muted)]">
+                    Votre commande est en cours de distribution, ne quittez pas la page.
+                  </p>
+                )}
+              </div>
+            </div>
+          </aside>
+        </div>
       </div>
     </div>
   );

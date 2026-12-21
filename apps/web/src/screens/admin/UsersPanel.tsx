@@ -7,7 +7,7 @@ import { describeError } from '../../i18n/fr';
 import { useApi } from '../../state/api-context';
 
 const PIN_HINT = {
-  OK: '.',
+  OK: 'Format : 6 chiffres, sans suite ni répétition.',
   BAD_FORMAT: 'Le PIN doit comporter exactement 6 chiffres.',
   WEAK: 'PIN trop simple (suite ou répétition).',
 } as const;
@@ -41,10 +41,17 @@ export function UsersPanel() {
   return (
     <div className="flex flex-col gap-4">
       {msg !== null && <Alert kind={msg.kind}>{msg.text}</Alert>}
-      <Card title="Nouveau compte client">
-        <form onSubmit={submit} className="grid gap-3 sm:grid-cols-3 sm:items-end">
+      <Card title="Nouveau compte client" description="Créez un accès client avec un PIN personnel à 6 chiffres.">
+        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-start" noValidate>
           <Field id="nu-login" label="Identifiant" hint="3 à 32 caractères : lettres, chiffres, _ . -">
-            <input id="nu-login" className={inputClass} value={login} onChange={(e) => setLogin(e.target.value)} autoCapitalize="none" />
+            <input
+              id="nu-login"
+              className={inputClass}
+              value={login}
+              onChange={(e) => setLogin(e.target.value)}
+              autoCapitalize="none"
+              autoComplete="off"
+            />
           </Field>
           <Field id="nu-pin" label="PIN (6 chiffres)" hint={PIN_HINT[pinState]}>
             <input
@@ -58,15 +65,30 @@ export function UsersPanel() {
               maxLength={6}
             />
           </Field>
-          <Button type="submit" disabled={create.isPending || login.trim().length < 3 || validateClientPin(pin) !== 'OK'}>
-            Créer le compte
-          </Button>
+          <div className="sm:pt-[1.65rem]">
+            <Button
+              type="submit"
+              className="w-full sm:w-auto"
+              disabled={create.isPending || login.trim().length < 3 || validateClientPin(pin) !== 'OK'}
+            >
+              Créer le compte
+            </Button>
+          </div>
         </form>
       </Card>
       <Card title="Comptes clients">
-        {q.isPending && <p>Chargement…</p>}
-        {q.data?.users.length === 0 && <p className="text-sm text-slate-600">Aucun compte client.</p>}
-        <ul className="divide-y divide-slate-200">
+        {q.isPending && (
+          <p role="status" className="flex items-center gap-2.5 text-sm text-[var(--color-ink-muted)]">
+            <span
+              aria-hidden="true"
+              className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--color-line)] border-t-[var(--color-navy)]"
+            />
+            Chargement…
+          </p>
+        )}
+        {q.isError && <Alert>{describeError(q.error)}</Alert>}
+        {q.data?.users.length === 0 && <p className="text-sm text-[var(--color-ink-muted)]">Aucun compte client.</p>}
+        <ul className="divide-y divide-[var(--color-line-soft)]">
           {(q.data?.users ?? []).map((u) => (
             <UserRow
               key={u.id}
@@ -110,12 +132,29 @@ function UserRow({
     onError,
   });
   return (
-    <li className="flex flex-wrap items-end justify-between gap-3 py-3 first:pt-0 last:pb-0">
-      <span className="font-medium text-slate-900">
-        {login}{' '}
-        {locked && <span className="ml-2 rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-900">verrouillé</span>}
-      </span>
-      <span className="flex items-end gap-2">
+    <li className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 md:flex-row md:items-end md:justify-between">
+      <div className="flex min-w-0 items-center gap-3 md:pb-1.5">
+        <span
+          aria-hidden="true"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--color-navy-soft)] text-sm font-semibold text-[var(--color-navy)]"
+        >
+          {login.slice(0, 1).toUpperCase()}
+        </span>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="font-medium text-[var(--color-ink)]">{login}</span>
+          {locked ? (
+            <span className="rounded-full border border-[var(--color-danger-line)] bg-[var(--color-danger-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-danger)]">
+              verrouillé
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-ink-muted)]">
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#4b5ea8]" />
+              actif
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
         <Field id={`rp-${id}`} label={`Nouveau PIN pour ${login}`}>
           <input
             id={`rp-${id}`}
@@ -134,7 +173,7 @@ function UserRow({
         >
           Réinitialiser
         </Button>
-      </span>
+      </div>
     </li>
   );
 }

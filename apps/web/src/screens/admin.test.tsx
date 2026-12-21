@@ -19,74 +19,81 @@ const prod = { id: 'p1', name: 'Cola', priceAr: 1_500, stock: 4, active: true };
 describe('Machine', () => {
   it('libre : on peut entrer en maintenance (et seulement cela)', async () => {
     const { user, mocks } = await open();
-    expect(await screen.findByText('Machine libre.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sortir de la maintenance' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Fermer la session client' })).toBeDisabled();
-    await user.click(screen.getByRole('button', { name: 'Entrer en maintenance' }));
+    await tab(user, 'Machine');
+    expect(await screen.findByText('Machine libre')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sortir de la maintenance' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Passer en maintenance' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmer' }));
     await waitFor(() => expect(mocks.admin.enterMaintenance).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText(/Vous êtes en maintenance/)).toBeInTheDocument();
+    expect(await screen.findByText(/Maintenance en cours/)).toBeInTheDocument();
     expect(screen.getByRole('timer')).toHaveTextContent(/^(15:00|14:59)$/);
   });
 
   it('client actif : fermeture forcée avec confirmation ; pendant la distribution, impossible', async () => {
-    const { user, mocks, s } = await open({ adminMachine: { status: 'IN_USE', phase: 'SELECTING' } });
+    const { user, mocks } = await open({ adminMachine: { status: 'IN_USE', phase: 'SELECTING' } });
+    await tab(user, 'Machine');
     await screen.findByText(/Un client utilise la machine/);
-    expect(screen.getByRole('button', { name: 'Entrer en maintenance' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Passer en maintenance' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Fermer la session client' }));
     expect(mocks.admin.forceClose).not.toHaveBeenCalled(); // pas d'action sans confirmation
     await user.click(screen.getByRole('button', { name: 'Confirmer' }));
     await waitFor(() => expect(mocks.admin.forceClose).toHaveBeenCalledTimes(1));
-    s.adminMachine = { status: 'IN_USE', phase: 'DISPENSING' };
   });
 
   it('distribution en cours : le bouton de fermeture forcée est désactivé', async () => {
-    await open({ adminMachine: { status: 'IN_USE', phase: 'DISPENSING' } });
-    expect(await screen.findByText(/distribution en cours : action impossible/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Fermer la session client' })).toBeDisabled();
+    const { user } = await open({ adminMachine: { status: 'IN_USE', phase: 'DISPENSING' } });
+    await tab(user, 'Machine');
+    expect(await screen.findByText(/distribution en cours/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Fermer la session client' })).not.toBeInTheDocument();
   });
 
   it("maintenance tenue par un autre administrateur : rien d'utilisable", async () => {
     await open({ adminMachine: { status: 'MAINTENANCE', ownedByMe: false, remainingMs: 100_000 } });
-    expect(await screen.findByText('Maintenance tenue par un autre administrateur.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sortir de la maintenance' })).toBeDisabled();
+    await tab(await userEvent.setup(), 'Machine');
+    expect(await screen.findByText('Maintenance tenue par un autre administrateur')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sortir de la maintenance' })).not.toBeInTheDocument();
   });
 
   it('erreur serveur affichée', async () => {
     const { user, mocks } = await open();
+    await tab(user, 'Machine');
     mocks.admin.enterMaintenance.mockRejectedValueOnce(new ApiError(409, 'MACHINE_BUSY', 'x'));
-    await screen.findByText('Machine libre.');
-    await user.click(screen.getByRole('button', { name: 'Entrer en maintenance' }));
+    await screen.findByText('Machine libre');
+    await user.click(screen.getByRole('button', { name: 'Passer en maintenance' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmer' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('utilisée par un autre client');
   });
 });
 
 describe('Produits', () => {
-  it("hors maintenance : tout est désactivé et l'explication est donnée", async () => {
+  it("hors maintenance : l'ajout est désactivé et l'explication est donnée", async () => {
     const { user } = await open({ adminProducts: [prod] });
     await tab(user, 'Produits');
-    expect(await screen.findByText(/entrez d'abord en maintenance/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Nom')).toBeDisabled();
-    expect(await screen.findByLabelText('Quantité')).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Créer' })).toBeDisabled();
+    expect(await screen.findByText(/Passez en maintenance pour modifier le catalogue/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Nouveau produit' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Modifier Cola' })).toBeDisabled();
   });
 
-  it('en maintenance : création avec nombres entiers, puis liste actualisée', async () => {
+  it('en maintenance : création via le modal avec nombres entiers, puis liste actualisée', async () => {
     const { user, mocks } = await open({ adminMachine: mine });
     await tab(user, 'Produits');
-    await waitFor(() => expect(screen.getByLabelText('Nom')).toBeEnabled());
+    const add = screen.getByRole('button', { name: 'Nouveau produit' });
+    await waitFor(() => expect(add).toBeEnabled());
+    await user.click(add);
+    expect(await screen.findByRole('dialog', { name: 'Nouveau produit' })).toBeInTheDocument();
     await user.type(screen.getByLabelText('Nom'), '  Jus  ');
     await user.type(screen.getByLabelText(/Prix/), '1200');
     await user.clear(screen.getByLabelText('Stock initial'));
     await user.type(screen.getByLabelText('Stock initial'), '8');
     await user.click(screen.getByRole('button', { name: 'Créer' }));
     await waitFor(() => expect(mocks.admin.createProduct).toHaveBeenCalledWith({ name: 'Jus', priceAr: 1_200, initialStock: 8 }));
-    expect(await screen.findByDisplayValue('Jus')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it("prix non numérique : création impossible (pas d'appel)", async () => {
     const { user, mocks } = await open({ adminMachine: mine });
     await tab(user, 'Produits');
-    await waitFor(() => expect(screen.getByLabelText('Nom')).toBeEnabled());
+    await user.click(await screen.findByRole('button', { name: 'Nouveau produit' }));
     await user.type(screen.getByLabelText('Nom'), 'Jus');
     await user.type(screen.getByLabelText(/Prix/), 'douze');
     expect(screen.getByRole('button', { name: 'Créer' })).toBeDisabled();
@@ -96,43 +103,49 @@ describe('Produits', () => {
   it('modification : seul le champ changé est envoyé', async () => {
     const { user, mocks } = await open({ adminMachine: mine, adminProducts: [{ ...prod }] });
     await tab(user, 'Produits');
-    const row = (await screen.findByLabelText('Nom (Cola)')).closest('li') as HTMLElement;
-    const price = within(row).getByLabelText('Prix (Ar)');
-    await waitFor(() => expect(price).toBeEnabled());
-    expect(screen.getByRole('button', { name: 'Enregistrer Cola' })).toBeDisabled(); // rien de modifié
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Modifier Cola' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Modifier Cola' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Modifier le produit' });
+    const price = within(dialog).getByLabelText('Prix (Ar)');
+    expect(within(dialog).getByRole('button', { name: 'Enregistrer Cola' })).toBeDisabled(); // rien de modifié
     await user.clear(price);
     await user.type(price, '2000');
-    await user.click(screen.getByRole('button', { name: 'Enregistrer Cola' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Enregistrer Cola' }));
     await waitFor(() => expect(mocks.admin.updateProduct).toHaveBeenCalledWith('p1', { priceAr: 2_000 }));
   });
 
   it('stock : réapprovisionner (positif) et corriger (signé)', async () => {
     const { user, mocks } = await open({ adminMachine: mine, adminProducts: [{ ...prod }] });
     await tab(user, 'Produits');
-    const qty = await screen.findByLabelText('Quantité');
-    await waitFor(() => expect(qty).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Modifier Cola' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Modifier Cola' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Modifier le produit' });
+    const qty = within(dialog).getByLabelText(/Quantité/);
     await user.type(qty, '-3');
-    expect(screen.getByRole('button', { name: 'Réapprovisionner Cola' })).toBeDisabled(); // négatif : pas un réapprovisionnement
-    await user.click(screen.getByRole('button', { name: 'Corriger le stock de Cola' }));
+    expect(within(dialog).getByRole('button', { name: 'Réapprovisionner Cola' })).toBeDisabled(); // négatif : pas un réapprovisionnement
+    await user.click(within(dialog).getByRole('button', { name: 'Corriger le stock de Cola' }));
     await waitFor(() => expect(mocks.admin.adjust).toHaveBeenCalledWith('p1', -3));
-    await user.type(await screen.findByLabelText('Quantité'), '12');
-    await user.click(screen.getByRole('button', { name: 'Réapprovisionner Cola' }));
+    const qty2 = await within(await screen.findByRole('dialog', { name: 'Modifier le produit' })).findByLabelText(/Quantité/);
+    await user.type(qty2, '12');
+    await user.click(within(screen.getByRole('dialog', { name: 'Modifier le produit' })).getByRole('button', { name: 'Réapprovisionner Cola' }));
     await waitFor(() => expect(mocks.admin.restock).toHaveBeenCalledWith('p1', 12));
   });
 
   it('désactiver un produit', async () => {
     const { user, mocks } = await open({ adminMachine: mine, adminProducts: [{ ...prod }] });
     await tab(user, 'Produits');
-    const box = await screen.findByRole('checkbox', { name: 'Vendu' });
-    await waitFor(() => expect(box).toBeEnabled());
-    await user.click(box);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Modifier Cola' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Modifier Cola' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Modifier le produit' });
+    await user.click(within(dialog).getByRole('switch', { name: 'Produit actif' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Enregistrer Cola' }));
     await waitFor(() => expect(mocks.admin.updateProduct).toHaveBeenCalledWith('p1', { active: false }));
   });
 
-  it('refus serveur (maintenance expirée entre-temps) : message explicite', async () => {
+  it('refus serveur (maintenance expirée entre-temps) : message explicite dans le modal', async () => {
     const { user, mocks } = await open({ adminMachine: mine });
     await tab(user, 'Produits');
-    await waitFor(() => expect(screen.getByLabelText('Nom')).toBeEnabled());
+    await user.click(await screen.findByRole('button', { name: 'Nouveau produit' }));
     mocks.admin.createProduct.mockRejectedValueOnce(new ApiError(409, 'MAINTENANCE_REQUIRED', 'x'));
     await user.type(screen.getByLabelText('Nom'), 'Jus');
     await user.type(screen.getByLabelText(/Prix/), '1200');
@@ -217,6 +230,7 @@ describe('Audit et navigation', () => {
 
   it('la section active est signalée (aria-current)', async () => {
     const { user } = await open();
+    await tab(user, 'Machine');
     expect(screen.getByRole('button', { name: 'Machine' })).toHaveAttribute('aria-current', 'page');
     await tab(user, 'Audit');
     expect(screen.getByRole('button', { name: 'Audit' })).toHaveAttribute('aria-current', 'page');

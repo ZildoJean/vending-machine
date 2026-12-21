@@ -109,7 +109,7 @@ describe('accessibilité (axe-core, WCAG A/AA hors contraste)', () => {
     const { container } = renderWithApi(<AdminScreen me={ADMIN_ME} onLoggedOut={() => undefined} />, f.api);
     await user.click(screen.getByRole('button', { name }));
     await waitFor(() => expect(container.querySelector('h2')).not.toBeNull());
-    if (name === 'Produits') await screen.findByLabelText('Nom (Cola)');
+    if (name === 'Produits') await screen.findByRole('button', { name: 'Modifier Cola' });
     if (name === 'Comptes') await screen.findByText('dave');
     if (name === 'Audit') await screen.findByText("Modification d'un produit");
     expect(await violations(container)).toEqual([]);

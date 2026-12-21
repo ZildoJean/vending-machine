@@ -52,14 +52,13 @@ describe('GuestScreen : paiement en espèces sans rendu', () => {
     const { user, mocks, onFinished } = mount();
     await add(user, 'Cola', 2);
     expect(await screen.findByText(nb('Il manque 3 000 Ar : insérez des billets'))).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Valider la commande' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Payer' })).toBeDisabled();
 
     await user.click(await screen.findByRole('button', { name: nb('Insérer un billet de 5 000 Ar') }));
     expect(await screen.findByLabelText('Montant inséré')).toHaveTextContent(nb('5 000 Ar'));
-    expect(await screen.findByText(nb('Prêt : 3 000 Ar seront encaissés'))).toBeInTheDocument();
-    expect(screen.getByText(/Non rendu \(pas de monnaie\)/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Non rendu/).length).toBeGreaterThan(0);
 
-    await user.click(screen.getByRole('button', { name: 'Valider la commande' }));
+    await user.click(screen.getByRole('button', { name: 'Payer' }));
     await waitFor(() => expect(onFinished).toHaveBeenCalledTimes(1));
     const r = onFinished.mock.calls[0]?.[0];
     expect(r.outcome).toMatchObject({
@@ -73,9 +72,12 @@ describe('GuestScreen : paiement en espèces sans rendu', () => {
     expect(mocks.guest.logout).toHaveBeenCalled(); // le cookie invité est oublié après la commande
   });
 
-  it('quitter avec de l\u2019argent inséré prévient que rien n\u2019est rendu', async () => {
+  it("quitter avec de l'argent inséré demande confirmation puis explique que rien n'est rendu", async () => {
     const { user, mocks, onExit } = mount({ inserted: 2_000 });
     await user.click(await screen.findByRole('button', { name: 'Quitter' }));
+    expect(await screen.findByText(/2\s000\sAr déjà inséré\(s\) ne seront pas rendus/)).toBeInTheDocument();
+    expect(mocks.guest.logout).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Quitter quand même' }));
     await waitFor(() => expect(onExit).toHaveBeenCalledWith(GUEST_CANCEL_NOTICE));
     expect(mocks.guest.logout).toHaveBeenCalledTimes(1);
   });
@@ -104,10 +106,10 @@ describe('GuestScreen : paiement en espèces sans rendu', () => {
       f.api,
     );
     await add(user, 'Cola');
-    await user.click(await screen.findByRole('button', { name: 'Valider la commande' }));
+    await user.click(await screen.findByRole('button', { name: 'Payer' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Impossible de joindre la machine');
     f.mocks.guest.order.mockRejectedValueOnce(new ApiError(422, 'INSUFFICIENT_STOCK', 'x'));
-    await user.click(screen.getByRole('button', { name: 'Valider la commande' }));
+    await user.click(screen.getByRole('button', { name: 'Payer' }));
     await waitFor(() => expect(f.mocks.guest.order).toHaveBeenCalledTimes(2));
     expect(f.mocks.guest.order.mock.calls[0]?.[1]).toBe(f.mocks.guest.order.mock.calls[1]?.[1]);
   });

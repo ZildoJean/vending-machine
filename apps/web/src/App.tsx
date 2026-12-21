@@ -127,9 +127,15 @@ function Shell({ notice, dispatch }: { notice: string | null; dispatch: Dispatch
     );
   } else if (me.isPending) {
     body = (
-      <p role="status" className="py-12 text-center text-slate-600">
-        Chargement…
-      </p>
+      <div className="mx-auto flex max-w-md flex-col items-center gap-4 py-20 text-center">
+        <span
+          aria-hidden="true"
+          className="h-9 w-9 animate-spin rounded-full border-[3px] border-[var(--color-line)] border-t-[var(--color-navy)]"
+        />
+        <p role="status" className="text-sm text-[var(--color-ink-muted)]">
+          Chargement…
+        </p>
+      </div>
     );
   } else if (me.data == null) {
     body = (
@@ -163,31 +169,54 @@ function Shell({ notice, dispatch }: { notice: string | null; dispatch: Dispatch
     );
   }
 
+  const showGlobalHeader = guestSession === null;
+
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100">
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        <a
-          href="#contenu"
-          className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-blue-700 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
-        >
-          Aller au contenu
-        </a>
-        <header className="mb-6 flex items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-md"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-6 w-6">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M7 3h10l-1 5H8L7 3Zm1 5v10a3 3 0 0 0 3 3h2a3 3 0 0 0 3-3V8M6 21h12" />
-            </svg>
-          </span>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Distributeur de boissons</h1>
-            <p className="text-sm text-slate-600">Paiement par wallet, sans rendu de monnaie</p>
+    <div className="min-h-screen">
+      <a
+        href="#contenu"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-[var(--color-navy)] focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-white"
+      >
+        Aller au contenu
+      </a>
+
+      {showGlobalHeader && (
+        <header className="sticky top-0 z-30 border-b border-[var(--color-line)] bg-[var(--color-paper)]">
+          <div className="mx-auto flex max-w-6xl items-center gap-3.5 px-4 py-3.5 sm:px-6">
+            <span
+              aria-hidden="true"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[var(--color-navy)] text-white shadow-[0_10px_24px_-16px_rgba(30,42,94,0.45)]"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-5 w-5">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M8 3h8l-.8 4.5H8.8L8 3Zm.8 4.5v8.2a2.8 2.8 0 0 0 2.8 2.8h.8a2.8 2.8 0 0 0 2.8-2.8V7.5M7 20.5h10"
+                />
+              </svg>
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-[var(--color-ink-muted)]">Boissons fraîches</p>
+              <h1 className="font-[family-name:var(--font-display)] font-semibold text-[1.35rem] leading-tight tracking-tight text-[var(--color-ink)] sm:text-[1.6rem]">
+                Distributeur de boissons
+              </h1>
+            </div>
+            <p className="ml-auto hidden text-right text-sm leading-snug text-[var(--color-ink-muted)] xl:block">
+              Choisissez, payez, récupérez.
+              <span className="block text-xs text-[var(--color-ink-muted)]">Sans rendu de monnaie.</span>
+            </p>
           </div>
         </header>
-        <main id="contenu">{body}</main>
-      </div>
+      )}
+
+      <main id="contenu" className={showGlobalHeader ? 'mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8' : ''}>
+        <div
+          key={final ? 'result' : guestSession ? 'guest' : (me.data?.role ?? (me.isPending ? 'loading' : 'login'))}
+          className="page-enter"
+        >
+          {body}
+        </div>
+      </main>
     </div>
   );
 }

@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <defs>
+    <radialGradient id="mintGlow" cx="100%" cy="0%" r="85%">
+      <stop offset="0%" stop-color="#d6ebe4" stop-opacity="0.95" />
+      <stop offset="55%" stop-color="#eaf5f1" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#f7f8f6" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="paperGlow" cx="0%" cy="100%" r="80%">
+      <stop offset="0%" stop-color="#eef3e5" stop-opacity="0.7" />
+      <stop offset="100%" stop-color="#f7f8f6" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="softStroke" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1f6a5a" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#1f6a5a" stop-opacity="0.04" />
+    </linearGradient>
+    <filter id="soften" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="28" />
+    </filter>
+  </defs>
+
+  <rect width="1600" height="1000" fill="#f7f8f6" />
+  <rect width="1600" height="1000" fill="url(#mintGlow)" />
+  <rect width="1600" height="1000" fill="url(#paperGlow)" />
+
+  <g filter="url(#soften)" opacity="0.55">
+    <ellipse cx="1320" cy="250" rx="230" ry="180" fill="#d6ebe4" />
+    <ellipse cx="180" cy="850" rx="260" ry="190" fill="#eef3e5" />
+  </g>
+
+  <path d="M-120 790C210 620 430 840 760 660s540-190 960-40" fill="none" stroke="#1f6a5a" stroke-opacity="0.06" stroke-width="2" />
+  <path d="M-80 860C260 700 470 900 800 730s530-170 940-30" fill="none" stroke="#1f6a5a" stroke-opacity="0.045" stroke-width="2" />
+
+  <g fill="none" stroke="url(#softStroke)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <!-- vending machine, right edge -->
+    <g transform="translate(1190 130)">
+      <rect x="0" y="0" width="270" height="590" rx="30" />
+      <rect x="24" y="34" width="222" height="350" rx="16" />
+      <path d="M24 150h222M24 266h222" />
+      <path d="M98 34v350M172 34v350" />
+      <circle cx="61" cy="92" r="11" />
+      <circle cx="135" cy="92" r="11" />
+      <circle cx="209" cy="92" r="11" />
+      <circle cx="61" cy="208" r="11" />
+      <circle cx="135" cy="208" r="11" />
+      <circle cx="209" cy="208" r="11" />
+      <circle cx="61" cy="324" r="11" />
+      <circle cx="135" cy="324" r="11" />
+      <circle cx="209" cy="324" r="11" />
+      <rect x="52" y="416" width="166" height="52" rx="12" />
+      <path d="M72 442h126" />
+      <path d="M24 510h222" />
+      <circle cx="135" cy="546" r="7" />
+      <path d="M40 590v18M230 590v18" />
+    </g>
+
+    <!-- bottles and cans, lower left -->
+    <g transform="translate(92 620)">
+      <path d="M18 50V22h26v28" />
+      <rect x="4" y="50" width="54" height="168" rx="16" />
+      <path d="M12 104h38" />
+      <path d="M12 132h38" />
+      <rect x="86" y="22" width="62" height="196" rx="18" />
+      <path d="M86 62h62" />
+      <path d="M100 22V12h34v10" />
+      <path d="M104 164h26" />
+      <path d="M182 86h48v132a16 16 0 0 1-16 16h-16a16 16 0 0 1-16-16z" />
+      <path d="M182 118h48" />
+      <path d="M194 86V64h24v22" />
+    </g>
+  </g>
+
+  <g fill="#1f6a5a" opacity="0.07">
+    <circle cx="470" cy="190" r="10" />
+    <circle cx="520" cy="145" r="6" />
+    <circle cx="555" cy="205" r="4" />
+    <circle cx="1010" cy="820" r="12" />
+    <circle cx="1065" cy="770" r="7" />
+    <circle cx="1105" cy="835" r="4" />
+    <circle cx="340" cy="390" r="5" />
+    <circle cx="380" cy="350" r="3" />
+    <circle cx="860" cy="470" r="8" />
+    <circle cx="900" cy="430" r="5" />
+  </g>
+
+  <g fill="none" stroke="#1f6a5a" stroke-opacity="0.08" stroke-width="1.6">
+    <circle cx="720" cy="150" r="34" />
+    <circle cx="752" cy="118" r="16" />
+    <circle cx="1080" cy="600" r="28" />
+    <circle cx="1112" cy="568" r="13" />
+    <circle cx="250" cy="300" r="24" />
+  </g>
+</svg>
