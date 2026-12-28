@@ -98,13 +98,17 @@ describe("parcours complet par l'interface", () => {
     await user.click(screen.getByRole('button', { name: 'Entrer en maintenance' }));
     expect(await screen.findByText(/Vous êtes en maintenance/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Produits' }));
-    await waitFor(() => expect(screen.getByLabelText('Nom')).toBeEnabled());
+    const addProduct = screen.getByRole('button', { name: 'Nouveau produit' });
+    await waitFor(() => expect(addProduct).toBeEnabled());
+    await user.click(addProduct);
+    expect(await screen.findByRole('dialog', { name: 'Nouveau produit' })).toBeInTheDocument();
     await user.type(screen.getByLabelText('Nom'), name);
     await user.type(screen.getByLabelText(/Prix/), '1500');
     await user.clear(screen.getByLabelText('Stock initial'));
     await user.type(screen.getByLabelText('Stock initial'), '5');
     await user.click(screen.getByRole('button', { name: 'Créer' }));
     expect(await screen.findByLabelText(`Nom (${name})`)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: 'Machine' }));
     await user.click(await screen.findByRole('button', { name: 'Sortir de la maintenance' }));
     expect(await screen.findByText('Machine libre.')).toBeInTheDocument();

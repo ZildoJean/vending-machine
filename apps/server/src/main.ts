@@ -40,7 +40,8 @@ async function main(): Promise<void> {
   const purge = async (): Promise<void> => {
     try {
       const n = await services.auth.purgeStaleSessions();
-      if (n > 0) logger.info({ purged: n }, 'sessions mortes supprimées');
+      const g = await services.guest.purgeStale(24 * 3_600_000);
+      if (n + g > 0) logger.info({ purged: n, purgedGuests: g }, 'sessions mortes supprimées');
     } catch (e) {
       logger.error({ err: e }, 'purge des sessions échouée');
     }

@@ -1,10 +1,19 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { OrderNotDispensableError } from '../../application/errors';
-import type { CatalogStore, NewOrder, OrderFinish, OrderRecord, OrderStatus, OrderStore, WalletStore } from '../../application/ports';
+import type {
+  CatalogStore,
+  GuestStore,
+  NewOrder,
+  OrderFinish,
+  OrderRecord,
+  OrderStatus,
+  OrderStore,
+  WalletStore,
+} from '../../application/ports';
 import type { Product } from '../../domain/cart';
 import { depositEntry, purchaseEntry, refundEntry } from '../../domain/wallet';
 import type { Tx } from './client';
-import { orderItems, orders, products, stockMovements, walletLedger, wallets } from './schema';
+import { guestCashInsertions, guestSessions, orderItems, orders, products, stockMovements, walletLedger, wallets } from './schema';
 
 const STATUSES: ReadonlySet<string> = new Set(['PENDING_DISPENSE', 'DISPENSED', 'PARTIALLY_DISPENSED', 'FAILED']);
 function asStatus(s: string): OrderStatus {
@@ -22,6 +31,7 @@ export class PgOrderStore implements OrderStore {
     return {
       id: row.id,
       userId: row.userId,
+      guestId: row.guestId,
       status: asStatus(row.status),
       totalAr: row.totalAr,
       refundedAr: row.refundedAr,
@@ -37,6 +47,15 @@ export class PgOrderStore implements OrderStore {
       .select()
       .from(orders)
       .where(and(eq(orders.userId, userId), eq(orders.idempotencyKey, idempotencyKey)))
+      .limit(1);
+    return rows[0] ? this.hydrate(rows[0]) : null;
+  }
+
+  async findByGuestKey(guestId: string, idempotencyKey: string): Promise<OrderRecord | null> {
+    const rows = await this.tx
+      .select()
+      .from(orders)
+      .where(and(eq(orders.guestId, guestId), eq(orders.idempotencyKey, idempotencyKey)))
       .limit(1);
     return rows[0] ? this.hydrate(rows[0]) : null;
   }
@@ -67,6 +86,7 @@ export class PgOrderStore implements OrderStore {
       .insert(orders)
       .values({
         userId: o.userId,
+        guestId: o.guestId,
         status: 'PENDING_DISPENSE',
         totalAr: o.quote.totalAr,
         refundedAr: 0,
@@ -81,10 +101,13 @@ export class PgOrderStore implements OrderStore {
     await this.tx
       .insert(orderItems)
       .values(lines.map((l) => ({ orderId, productId: l.productId, qty: l.qty, unitPriceAr: l.unitPriceAr, deliveredQty: 0 })));
-    const purchase = purchaseEntry(o.quote.totalAr, orderId);
-    await this.tx
-      .insert(walletLedger)
-      .values({ userId: o.userId, type: purchase.type, amountAr: purchase.amountAr, orderId, createdAt: o.createdAt });
+    if (o.userId !== null) {
+      // Commande client : débit du wallet. Une commande invité est payée en espèces, sans wallet.
+      const purchase = purchaseEntry(o.quote.totalAr, orderId);
+      await this.tx
+        .insert(walletLedger)
+        .values({ userId: o.userId, type: purchase.type, amountAr: purchase.amountAr, orderId, createdAt: o.createdAt });
+    }
     await this.tx
       .insert(stockMovements)
       .values(lines.map((l) => ({ productId: l.productId, delta: -l.qty, reason: 'SALE', orderId, createdAt: o.createdAt })));
@@ -111,6 +134,7 @@ export class PgOrderStore implements OrderStore {
     if (row === undefined) throw new OrderNotDispensableError(orderId);
 
     if (f.refundedAr > 0) {
+      if (row.userId === null) throw new Error('Invariant violé : remboursement wallet sur une commande invité');
       const refund = refundEntry(f.refundedAr, orderId);
       await this.tx
         .insert(walletLedger)
@@ -178,5 +202,56 @@ export class PgWalletStore implements WalletStore {
   }
   balance(userId: string): Promise<number> {
     return this.read(userId, false);
+  }
+}
+
+export class PgGuestStore implements GuestStore {
+  constructor(private readonly tx: Tx) {}
+  async createSession(input: { readonly guestId: string; readonly tokenHash: string; readonly now: number }): Promise<void> {
+    await this.tx.insert(guestSessions).values({
+      id: input.guestId,
+      tokenHash: input.tokenHash,
+      createdAt: input.now,
+      lastSeenAt: input.now,
+    });
+  }
+  async findByHash(tokenHash: string) {
+    const rows = await this.tx
+      .select({
+        guestId: guestSessions.id,
+        tokenHash: guestSessions.tokenHash,
+        createdAt: guestSessions.createdAt,
+        lastSeenAt: guestSessions.lastSeenAt,
+      })
+      .from(guestSessions)
+      .where(eq(guestSessions.tokenHash, tokenHash))
+      .limit(1);
+    return rows[0] ?? null;
+  }
+  async findInsertion(insertionId: string) {
+    const rows = await this.tx
+      .select({ guestId: guestCashInsertions.guestId, amountAr: guestCashInsertions.amountAr })
+      .from(guestCashInsertions)
+      .where(eq(guestCashInsertions.insertionId, insertionId))
+      .limit(1);
+    return rows[0] ?? null;
+  }
+  async insertedTotal(guestId: string): Promise<number> {
+    const res = await this.tx.execute(
+      sql`SELECT COALESCE(SUM(amount_ar), 0)::int AS total FROM guest_cash_insertions WHERE guest_id = ${guestId}::uuid`,
+    );
+    return (res.rows[0] as { total: number } | undefined)?.total ?? 0;
+  }
+  async appendInsertion(guestId: string, amountAr: number, insertionId: string, createdAt: number): Promise<void> {
+    await this.tx.insert(guestCashInsertions).values({ guestId, amountAr, insertionId, createdAt });
+  }
+  async purgeStale(now: number, maxAgeMs: number): Promise<number> {
+    const res = await this.tx.execute(sql`
+      DELETE FROM guest_sessions g
+      WHERE g.last_seen_at <= ${now}::bigint - ${maxAgeMs}::bigint
+        AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.guest_id = g.id)
+        AND NOT EXISTS (SELECT 1 FROM machine_state m WHERE m.guest_id = g.id)
+        AND NOT EXISTS (SELECT 1 FROM guest_cash_insertions gi WHERE gi.guest_id = g.id)`);
+    return res.rowCount ?? 0;
   }
 }

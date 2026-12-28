@@ -24,6 +24,16 @@ export function rowToState(row: Row): MachineState {
         lastActivityAt: row.lastActivityAt,
         phase: row.phase,
       };
+    case 'GUEST_ACTIVE':
+      if (row.guestId === null || row.startedAt === null || row.lastActivityAt === null) bad('GUEST_ACTIVE incomplet');
+      if (row.phase !== 'SELECTING' && row.phase !== 'DISPENSING') bad('phase');
+      return {
+        kind: 'GUEST_ACTIVE',
+        guestId: row.guestId,
+        startedAt: row.startedAt,
+        lastActivityAt: row.lastActivityAt,
+        phase: row.phase,
+      };
     case 'MAINTENANCE':
       if (row.adminId === null || row.startedAt === null || row.lastActivityAt === null) bad('MAINTENANCE incomplet');
       return { kind: 'MAINTENANCE', adminId: row.adminId, startedAt: row.startedAt, lastActivityAt: row.lastActivityAt };
@@ -35,10 +45,36 @@ export function rowToState(row: Row): MachineState {
 export function stateToValues(s: MachineState): MachineStateValues {
   switch (s.kind) {
     case 'IDLE':
-      return { kind: 'IDLE', userId: null, adminId: null, startedAt: null, lastActivityAt: null, phase: null };
+      return { kind: 'IDLE', userId: null, adminId: null, guestId: null, startedAt: null, lastActivityAt: null, phase: null };
     case 'CLIENT_ACTIVE':
-      return { kind: s.kind, userId: s.userId, adminId: null, startedAt: s.startedAt, lastActivityAt: s.lastActivityAt, phase: s.phase };
+      return {
+        kind: s.kind,
+        userId: s.userId,
+        adminId: null,
+        guestId: null,
+        startedAt: s.startedAt,
+        lastActivityAt: s.lastActivityAt,
+        phase: s.phase,
+      };
+    case 'GUEST_ACTIVE':
+      return {
+        kind: s.kind,
+        userId: null,
+        adminId: null,
+        guestId: s.guestId,
+        startedAt: s.startedAt,
+        lastActivityAt: s.lastActivityAt,
+        phase: s.phase,
+      };
     case 'MAINTENANCE':
-      return { kind: s.kind, userId: null, adminId: s.adminId, startedAt: s.startedAt, lastActivityAt: s.lastActivityAt, phase: null };
+      return {
+        kind: s.kind,
+        userId: null,
+        adminId: s.adminId,
+        guestId: null,
+        startedAt: s.startedAt,
+        lastActivityAt: s.lastActivityAt,
+        phase: null,
+      };
   }
 }

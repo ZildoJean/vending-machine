@@ -56,7 +56,14 @@ export class AdminService {
         action,
         entity: 'machine',
         entityId: null,
-        oldValue: { kind: before.kind, ...(before.kind === 'CLIENT_ACTIVE' ? { userId: before.userId, phase: before.phase } : {}) },
+        oldValue: {
+          kind: before.kind,
+          ...(before.kind === 'CLIENT_ACTIVE'
+            ? { userId: before.userId, phase: before.phase }
+            : before.kind === 'GUEST_ACTIVE'
+              ? { phase: before.phase }
+              : {}),
+        },
         newValue: { kind: r.state.kind },
         createdAt: this.d.clock.now(),
       });
@@ -84,6 +91,7 @@ export class AdminService {
       case 'IDLE':
         return { status: 'IDLE' };
       case 'CLIENT_ACTIVE':
+      case 'GUEST_ACTIVE':
         return { status: 'IN_USE', phase: s.phase };
       case 'MAINTENANCE':
         return {

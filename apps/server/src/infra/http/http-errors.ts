@@ -3,6 +3,7 @@ import type { ApiErrorCode, CheckoutFailure, MachineError } from '@vending/share
 import type { AdminFailure } from '../../application/admin-service';
 import type { CheckoutError } from '../../application/checkout-service';
 import type { DepositFailure } from '../../application/deposit-service';
+import type { GuestDepositFailure } from '../../application/guest-service';
 
 export interface ErrorBody {
   readonly error: { readonly code: ApiErrorCode; readonly message: string; readonly details?: Record<string, unknown> };
@@ -19,7 +20,7 @@ export function send(
   return reply.code(status).send(body);
 }
 
-export type MachineContext = 'client' | 'machine-admin' | 'catalog-admin';
+export type MachineContext = 'client' | 'guest' | 'machine-admin' | 'catalog-admin';
 
 const CLIENT: Record<MachineError, [number, string]> = {
   MACHINE_BUSY: [409, 'La machine est utilisée par un autre client.'],
@@ -31,14 +32,21 @@ const CLIENT: Record<MachineError, [number, string]> = {
   TRANSITION_FORBIDDEN: [409, "Action impossible dans l'état actuel de la machine."],
 };
 
+const GUEST: Record<MachineError, [number, string]> = {
+  ...CLIENT,
+  NOT_OWNER: [403, "Cette session invité n'est pas la vôtre."],
+  SESSION_EXPIRED: [401, 'Votre session invité a expiré.'],
+  NO_SESSION: [401, 'Aucune session invité ouverte.'],
+};
+
 export function machineError(reply: FastifyReply, error: MachineError, ctx: MachineContext): FastifyReply {
   if (ctx === 'catalog-admin' && (error === 'NO_SESSION' || error === 'TRANSITION_FORBIDDEN' || error === 'SESSION_EXPIRED')) {
     return send(reply, 409, 'MAINTENANCE_REQUIRED', "Entrez d'abord en maintenance (elle expire après 15 min d'inactivité).");
   }
-  if (ctx !== 'client' && error === 'NOT_OWNER') {
+  if ((ctx === 'machine-admin' || ctx === 'catalog-admin') && error === 'NOT_OWNER') {
     return send(reply, 409, 'MAINTENANCE_OWNED_BY_OTHER', 'La maintenance est tenue par un autre administrateur.');
   }
-  const [status, message] = CLIENT[error];
+  const [status, message] = (ctx === 'guest' ? GUEST : CLIENT)[error];
   return send(reply, status, error, message);
 }
 
@@ -57,10 +65,10 @@ export function cartFailure(reply: FastifyReply, f: CheckoutFailure): FastifyRep
   return send(reply, 422, code, messages[code], rest);
 }
 
-export function checkoutError(reply: FastifyReply, e: CheckoutError): FastifyReply {
+export function checkoutError(reply: FastifyReply, e: CheckoutError, ctx: MachineContext = 'client'): FastifyReply {
   switch (e.kind) {
     case 'MACHINE':
-      return machineError(reply, e.error, 'client');
+      return machineError(reply, e.error, ctx);
     case 'CART':
       return cartFailure(reply, e.failure);
     case 'REQUEST':
@@ -84,6 +92,24 @@ export function depositFailure(reply: FastifyReply, f: DepositFailure): FastifyR
         422,
         f.error,
         f.error === 'WALLET_CAP_EXCEEDED' ? 'Billet refusé : le plafond du wallet serait dépassé.' : 'Billet non accepté.',
+      );
+  }
+}
+
+export function guestDepositFailure(reply: FastifyReply, f: GuestDepositFailure): FastifyReply {
+  switch (f.kind) {
+    case 'MACHINE':
+      return machineError(reply, f.error, 'guest');
+    case 'REJECTED':
+      return send(reply, 422, 'BILL_REJECTED', 'Billet refusé par le monnayeur.');
+    case 'INSERTION_ID_REUSED':
+      return send(reply, 409, 'INSERTION_ID_REUSED', "Cet identifiant d'insertion a déjà servi pour un autre billet.");
+    case 'DEPOSIT':
+      return send(
+        reply,
+        422,
+        f.error,
+        f.error === 'CASH_CAP_EXCEEDED' ? 'Billet refusé : le plafond de la machine serait dépassé.' : 'Billet non accepté.',
       );
   }
 }

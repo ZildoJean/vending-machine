@@ -355,6 +355,7 @@ class FaultyUow implements UnitOfWork {
         ...tx,
         orders: {
           findByKey: (u, kk) => tx.orders.findByKey(u, kk),
+          findByGuestKey: (g, kk) => tx.orders.findByGuestKey(g, kk),
           findById: (id, o) => tx.orders.findById(id, o),
           findPendingId: () => tx.orders.findPendingId(),
           findLastByUser: (u) => tx.orders.findLastByUser(u),

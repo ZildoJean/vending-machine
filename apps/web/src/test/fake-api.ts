@@ -12,6 +12,7 @@ export interface FakeState {
   bills: number[];
   me: MeResponse | null;
   last: OrderOutcome | null;
+  inserted: number;
   adminMachine: AdminMachineDto;
   adminProducts: AdminProductDto[];
   users: UserDto[];
@@ -32,6 +33,7 @@ export function createFakeApi(initial: Partial<FakeState> = {}) {
     bills: [100, 200, 500, 1_000, 2_000, 5_000, 10_000, 20_000],
     me: CLIENT_ME,
     last: null,
+    inserted: 0,
     adminMachine: { status: 'IDLE' },
     adminProducts: [],
     users: [],
@@ -66,6 +68,29 @@ export function createFakeApi(initial: Partial<FakeState> = {}) {
       };
     }),
     lastOrder: vi.fn(async () => s.last),
+    guest: {
+      products: vi.fn(async () => ({ products: s.products.map((p) => ({ ...p })) })),
+      start: vi.fn(async () => ({ remainingMs: 120_000, insertedAr: s.inserted, acceptedBills: s.bills, cashCapAr: s.cap })),
+      deposit: vi.fn(async (b: { bill: number; insertionId: string }) => {
+        s.inserted += b.bill;
+        return { insertedAr: s.inserted, replayed: false, remainingMs: 120_000 };
+      }),
+      order: vi.fn(async (items: { productId: string; qty: number }[], _key: string): Promise<OrderOutcome> => {
+        const total = items.reduce((t, i) => t + (s.products.find((p) => p.id === i.productId)?.priceAr ?? 0) * i.qty, 0);
+        return {
+          orderId: 'g1',
+          status: 'DISPENSED',
+          totalAr: total,
+          refundedAr: 0,
+          balanceAr: 0,
+          cashInsertedAr: s.inserted,
+          cashKeptAr: s.inserted,
+          replayed: false,
+          items: items.map((i) => ({ ...i, deliveredQty: i.qty })),
+        };
+      }),
+      logout: vi.fn(async () => undefined),
+    },
     admin: {
       machine: vi.fn(async () => s.adminMachine),
       enterMaintenance: vi.fn(async () => {

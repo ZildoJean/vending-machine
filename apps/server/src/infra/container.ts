@@ -6,6 +6,7 @@ import type { AuthPolicy } from '../application/auth-service';
 import { CheckoutService } from '../application/checkout-service';
 import { ClientQueries } from '../application/client-queries';
 import { DepositService } from '../application/deposit-service';
+import { GuestService } from '../application/guest-service';
 import { MachineService } from '../application/machine-service';
 import type { BillAcceptor, Dispenser, Logger, SecretHasher, UnitOfWork } from '../application/ports';
 import type { Clock } from '../domain/clock';
@@ -39,6 +40,7 @@ export function createServices(w: Wiring): AppDeps & { readonly checkout: Checko
     auth: new AuthService({ uow: w.uow, clock: w.clock, hasher: w.hasher, machine, timeouts, policy, logger: w.logger }),
     checkout: new CheckoutService({ uow: w.uow, clock: w.clock, dispenser: w.dispenser, logger: w.logger, money, timeouts, dispense }),
     deposit: new DepositService({ uow: w.uow, clock: w.clock, acceptor: w.acceptor, money, timeouts }),
+    guest: new GuestService({ uow: w.uow, clock: w.clock, acceptor: w.acceptor, money, timeouts }),
     admin: new AdminService({ uow: w.uow, clock: w.clock, hasher: w.hasher, money, timeouts }),
     queries: new ClientQueries(w.uow),
   };

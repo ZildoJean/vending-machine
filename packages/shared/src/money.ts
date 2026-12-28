@@ -13,6 +13,7 @@ export interface MoneyConfig {
 
 export type AmountError = 'NOT_SAFE_INTEGER' | 'NOT_POSITIVE' | 'NOT_MULTIPLE_OF_STEP';
 export type DepositError = AmountError | 'BILL_NOT_ACCEPTED' | 'WALLET_CAP_EXCEEDED';
+export type CashInsertionError = AmountError | 'BILL_NOT_ACCEPTED' | 'CASH_CAP_EXCEEDED';
 export type PriceError = AmountError | 'PRICE_ABOVE_CAP';
 
 export const MONEY_CONFIG: MoneyConfig = {
